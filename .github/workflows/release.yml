@@ -1,10 +1,12 @@
 name: Release plugin
 
-# Push tag vX.Y.Z -> buat zip plugin -> terbitkan GitHub Release.
+# Setiap push ke main: kalau versi di gwigwi-social-card.php belum punya rilis,
+# buat zip plugin + tag vX.Y.Z + GitHub Release secara otomatis.
 # Situs WordPress mengecek rilis terbaru dan menampilkan "Update now".
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,37 +16,53 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Cek versi plugin sama dengan tag
+      - name: Baca versi plugin
+        id: ver
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
           VER=$(grep -m1 -E '^\s*\*\s*Version:' gwigwi-social-card.php | awk '{print $NF}')
-          echo "Tag: $TAG  |  Versi di plugin: $VER"
-          if [ "$TAG" != "$VER" ]; then echo "::error::Versi di gwigwi-social-card.php ($VER) tidak sama dengan tag ($TAG)"; exit 1; fi
+          CONST=$(grep -m1 "GWSC_VERSION'" gwigwi-social-card.php | sed -E "s/.*'([0-9.]+)'.*/\1/")
+          echo "Header: $VER  |  GWSC_VERSION: $CONST"
+          if [ "$VER" != "$CONST" ]; then echo "::error::Version header ($VER) dan GWSC_VERSION ($CONST) berbeda"; exit 1; fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VER" >/dev/null; then
+            echo "Rilis v$VER sudah ada, dilewati."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Lint PHP
+        if: steps.ver.outputs.exists == 'false'
         run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
 
       - name: Buat zip plugin
+        if: steps.ver.outputs.exists == 'false'
         run: |
           mkdir -p build/gwigwi-social-card
           cp -r gwigwi-social-card.php includes assets docs build/gwigwi-social-card/
           cd build && zip -rq gwigwi-social-card.zip gwigwi-social-card
-          unzip -l gwigwi-social-card.zip | tail -3
+          unzip -l gwigwi-social-card.zip | tail -1
 
       - name: Ambil catatan rilis dari CHANGELOG.md
+        if: steps.ver.outputs.exists == 'false'
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          awk -v v="$TAG" '
+          V="${{ steps.ver.outputs.version }}"
+          awk -v v="$V" '
             $0 ~ "^## " { if (p) exit; if (index($0, v)) { p=1; next } }
             p { print }
           ' CHANGELOG.md > build/notes.md
-          [ -s build/notes.md ] || echo "Versi $TAG" > build/notes.md
+          [ -s build/notes.md ] || echo "Versi $V" > build/notes.md
           cat build/notes.md
 
       - name: Terbitkan release
+        if: steps.ver.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ github.ref_name }}
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: v${{ steps.ver.outputs.version }}
           body_path: build/notes.md
           files: build/gwigwi-social-card.zip

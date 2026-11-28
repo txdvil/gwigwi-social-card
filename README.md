@@ -7,8 +7,8 @@ Plugin WordPress untuk gwigwi.com: saat artikel terbit, plugin membuat gambar po
 - `docs/PANDUAN-SETUP.md` — panduan setup lengkap
 
 ## Cara rilis versi baru
-1. Ubah `Version:` dan `GWSC_VERSION` di `gwigwi-social-card.php`.
+1. Ubah `Version:` dan `GWSC_VERSION` di `gwigwi-social-card.php` (harus sama).
 2. Tambah catatan di `CHANGELOG.md` (judul `## X.Y.Z — tanggal`).
-3. Commit, lalu buat tag `vX.Y.Z` dan push tag-nya.
-4. GitHub Actions membuat `gwigwi-social-card.zip` dan menerbitkan Release.
+3. Commit & push ke `main`.
+4. GitHub Actions otomatis membuat tag `vX.Y.Z`, `gwigwi-social-card.zip`, dan GitHub Release.
 5. Situs WordPress menampilkan notifikasi update (atau terpasang otomatis bila auto-update aktif).
