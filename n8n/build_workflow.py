@@ -3,7 +3,7 @@ import json, uuid
 def nid():
     return str(uuid.uuid4())
 
-WORKFLOW_VERSION = "2.0.1"
+WORKFLOW_VERSION = "2.0.2"
 
 CONFIG_JS = r"""// ================== ⚙️ CONFIG — ISI DI SINI ==================
 // Node ini TIDAK ditimpa saat workflow diperbarui otomatis oleh "GwiGwi — Updater".
@@ -108,8 +108,7 @@ Aturan:
 - Hanya pakai fakta yang ada di artikel. Jangan mengarang angka, tanggal, harga, atau kutipan.
 - Jangan menulis ulang judul persis; buka dengan hook yang bikin penasaran.
 - Emoji secukupnya (maks 3).
-Balas HANYA dengan JSON valid, tanpa teks lain, dengan format:
-{"instagram": "...", "threads": "...", "facebook": "...", "pinterest": {"title": "...", "description": "..."}}
+Kirim hasilnya dengan memanggil tool tulis_caption (satu kali), isi semua kolom.
 
 instagram:
 - 2–4 paragraf pendek (total maks 1.200 karakter).
@@ -145,8 +144,30 @@ return [{
     config: it.config,
     claudeBody: {
       model: it.config.claude_model,
-      max_tokens: 1500,
+      max_tokens: 3000,
       system,
+      tools: [{
+        name: 'tulis_caption',
+        description: 'Simpan caption media sosial untuk artikel ini.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            instagram: { type: 'string', description: 'Caption Instagram, tanpa URL' },
+            threads: { type: 'string', description: 'Teks Threads maks 380 karakter, tanpa URL' },
+            facebook: { type: 'string', description: 'Caption Facebook Page, tanpa URL' },
+            pinterest: {
+              type: 'object',
+              properties: {
+                title: { type: 'string', description: 'Judul pin maks 90 karakter' },
+                description: { type: 'string', description: 'Deskripsi pin maks 450 karakter' },
+              },
+              required: ['title', 'description'],
+            },
+          },
+          required: ['instagram', 'threads', 'facebook', 'pinterest'],
+        },
+      }],
+      tool_choice: { type: 'tool', name: 'tulis_caption' },
       messages: [{ role: 'user', content: user }],
     },
   },
@@ -167,11 +188,21 @@ if (res.story_only) {
   } }];
 }
 
-const text = (res.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
-const s = text.indexOf('{'), e = text.lastIndexOf('}');
-let cap;
-try { cap = JSON.parse(text.slice(s, e + 1)); }
-catch (err) { throw new Error('Balasan Claude bukan JSON: ' + text.slice(0, 300)); }
+if (res.error) throw new Error('Claude API error: ' + (res.error.message || JSON.stringify(res.error)));
+const blocks = res.content || [];
+const tool = blocks.find(c => c.type === 'tool_use' && c.input);
+let cap = tool ? tool.input : null;
+if (!cap) {
+  // Cadangan: balasan berupa teks JSON
+  const text = blocks.filter(c => c.type === 'text').map(c => c.text).join('');
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  try { cap = JSON.parse(text.slice(a, b + 1)); } catch (err) { cap = null; }
+  if (!cap) {
+    const why = res.stop_reason === 'max_tokens' ? ' (balasan terpotong: batas token tercapai)' : '';
+    throw new Error('Balasan Claude tidak bisa dibaca' + why + ': ' + text.slice(0, 200));
+  }
+}
+if (res.stop_reason === 'max_tokens' && !tool) throw new Error('Balasan Claude terpotong (batas token tercapai).');
 
 let ig = String(cap.instagram || '').trim();
 if (!ig) throw new Error('Caption Instagram kosong.');
