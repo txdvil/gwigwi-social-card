@@ -1,5 +1,9 @@
 # Changelog — GwiGwi Social Card
 
+## 1.9.2 — 2026-11-28
+- Kolom token GitHub tidak lagi terisi otomatis oleh browser (password diabaikan)
+- Token ditolak (401) → cek update otomatis dicoba tanpa token
+
 ## 1.9.1 — 2026-11-28
 - Cek update menampilkan penyebab gagal (DNS, HTTP, batas akses API)
 - Jalur cadangan lewat raw.githubusercontent.com bila API GitHub gagal/terbatas

@@ -71,7 +71,9 @@ class GWSC_Admin {
 		$out['ffmpeg_path']   = sanitize_text_field( $in['ffmpeg_path'] ?? '' );
 		$out['update_url']    = esc_url_raw( trim( (string) ( $in['update_url'] ?? '' ) ) );
 		$out['update_repo']   = preg_match( '#^[\w.-]+/[\w.-]+$#', trim( (string) ( $in['update_repo'] ?? '' ) ) ) ? trim( $in['update_repo'] ) : '';
-		$out['update_token']  = sanitize_text_field( $in['update_token'] ?? '' );
+		$tok                  = trim( sanitize_text_field( $in['update_token'] ?? '' ) );
+		// Hanya terima format token GitHub (cegah password yang terisi otomatis oleh browser).
+		$out['update_token']  = preg_match( '/^(ghp_|github_pat_|gho_|ghs_)[A-Za-z0-9_]+$/', $tok ) ? $tok : '';
 		foreach ( array( 'story_overlay_id', 'story_duration', 'story_title_y', 'story_text_bottom', 'story_zone_top', 'story_zone_bottom' ) as $k ) {
 			$out[ $k ] = isset( $in[ $k ] ) && is_numeric( $in[ $k ] ) ? (int) $in[ $k ] : $d[ $k ];
 		}
@@ -289,7 +291,7 @@ class GWSC_Admin {
 						<p>Versi terpasang: <strong><?php echo esc_html( GWSC_VERSION ); ?></strong> — sumber: <code><?php echo esc_html( GWSC_Updater::source_label() ); ?></code>
 						&nbsp; <a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_check_update' ), 'gwsc_check_update' ) ); ?>">Cek update sekarang</a></p>
 						<p>Repo GitHub <input type="text" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[update_repo]" value="<?php echo esc_attr( $s['update_repo'] ); ?>" placeholder="<?php echo esc_attr( GWSC_Updater::DEFAULT_REPO ); ?>"></p>
-						<p>Token GitHub <input type="password" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[update_token]" value="<?php echo esc_attr( $s['update_token'] ); ?>" autocomplete="off"> <span class="description">hanya untuk repo private</span></p>
+						<p>Token GitHub <input type="password" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[update_token]" value="<?php echo esc_attr( $s['update_token'] ); ?>" autocomplete="new-password" data-lpignore="true" data-1p-ignore placeholder="kosongkan untuk repo public"> <span class="description">hanya untuk repo private</span></p>
 						<p>atau URL file JSON <input type="url" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[update_url]" value="<?php echo esc_attr( $s['update_url'] ); ?>"> <span class="description">kosongkan untuk memakai GitHub</span></p>
 						<p class="description">Aktifkan <strong>Enable auto-updates</strong> di halaman Plugins supaya versi baru terpasang otomatis.</p>
 					</td></tr>

@@ -34,8 +34,14 @@ class GWSC_Updater {
 		return $r ? $r : self::DEFAULT_REPO;
 	}
 
+	private static $token_rejected = false;
+
 	private static function token() {
-		return trim( (string) GWSC_Plugin::get( 'update_token' ) );
+		if ( self::$token_rejected ) {
+			return '';
+		}
+		$t = trim( (string) GWSC_Plugin::get( 'update_token' ) );
+		return preg_match( '/^(ghp_|github_pat_|gho_|ghs_)[A-Za-z0-9_]+$/', $t ) ? $t : '';
 	}
 
 	/** Sumber yang dipakai, untuk ditampilkan di pengaturan. */
@@ -47,7 +53,10 @@ class GWSC_Updater {
 	/** Penyebab gagal terakhir (untuk ditampilkan ke admin). */
 	private static $errors = array();
 
+	private static $last_http = 0;
+
 	private static function fail( $where, $res ) {
+		self::$last_http = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
 		if ( is_wp_error( $res ) ) {
 			self::$errors[] = $where . ': ' . $res->get_error_message();
 		} else {
@@ -82,6 +91,11 @@ class GWSC_Updater {
 			$data = self::from_json( $json );
 		} else {
 			$data = self::from_github();
+			if ( ! $data && self::token() && self::$token_rejected === false && self::$last_http === 401 ) {
+				self::$token_rejected = true; // token ditolak: coba lagi tanpa token
+				self::$errors[]       = 'token GitHub ditolak (401), dicoba tanpa token';
+				$data                 = self::from_github();
+			}
 			if ( ! $data && ! self::token() ) {
 				$data = self::from_raw(); // cadangan tanpa API (repo public)
 			}
