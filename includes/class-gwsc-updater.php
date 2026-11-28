@@ -44,6 +44,30 @@ class GWSC_Updater {
 		return $json ? $json : 'github.com/' . self::repo() . ' (Releases)';
 	}
 
+	/** Penyebab gagal terakhir (untuk ditampilkan ke admin). */
+	private static $errors = array();
+
+	private static function fail( $where, $res ) {
+		if ( is_wp_error( $res ) ) {
+			self::$errors[] = $where . ': ' . $res->get_error_message();
+		} else {
+			$code = wp_remote_retrieve_response_code( $res );
+			$msg  = $where . ': HTTP ' . $code;
+			if ( 403 === $code || 429 === $code ) {
+				$msg .= ' (batas akses API GitHub per IP server tercapai)';
+			} elseif ( 404 === $code ) {
+				$msg .= ' (repo/rilis tidak ditemukan atau repo private tanpa token)';
+			}
+			self::$errors[] = $msg;
+		}
+		return null;
+	}
+
+	public static function last_error() {
+		$e = get_transient( 'gwsc_update_error' );
+		return $e ? $e : '';
+	}
+
 	/** Ambil info rilis terbaru (cache 6 jam). */
 	public static function info( $force = false ) {
 		if ( ! $force ) {
@@ -52,16 +76,29 @@ class GWSC_Updater {
 				return $c ? $c : null;
 			}
 		}
+		self::$errors = array();
 		$json = trim( (string) GWSC_Plugin::get( 'update_url' ) );
-		$data = $json ? self::from_json( $json ) : self::from_github();
+		if ( $json ) {
+			$data = self::from_json( $json );
+		} else {
+			$data = self::from_github();
+			if ( ! $data && ! self::token() ) {
+				$data = self::from_raw(); // cadangan tanpa API (repo public)
+			}
+		}
+		if ( $data ) {
+			delete_transient( 'gwsc_update_error' );
+		} else {
+			set_transient( 'gwsc_update_error', implode( ' | ', self::$errors ), DAY_IN_SECONDS );
+		}
 		set_transient( self::CACHE_KEY, $data ? $data : 0, $data ? 6 * HOUR_IN_SECONDS : 30 * MINUTE_IN_SECONDS );
 		return $data;
 	}
 
 	private static function from_json( $url ) {
-		$res = wp_remote_get( add_query_arg( 'v', GWSC_VERSION, $url ), array( 'timeout' => 10 ) );
+		$res = wp_remote_get( add_query_arg( 'v', GWSC_VERSION, $url ), array( 'timeout' => 15 ) );
 		if ( is_wp_error( $res ) || 200 !== wp_remote_retrieve_response_code( $res ) ) {
-			return null;
+			return self::fail( 'JSON', $res );
 		}
 		$j = json_decode( wp_remote_retrieve_body( $res ), true );
 		return ( is_array( $j ) && ! empty( $j['version'] ) && ! empty( $j['download_url'] ) ) ? $j : null;
@@ -75,9 +112,9 @@ class GWSC_Updater {
 		if ( self::token() ) {
 			$headers['Authorization'] = 'Bearer ' . self::token();
 		}
-		$res = wp_remote_get( 'https://api.github.com/repos/' . self::repo() . '/releases/latest', array( 'timeout' => 10, 'headers' => $headers ) );
+		$res = wp_remote_get( 'https://api.github.com/repos/' . self::repo() . '/releases/latest', array( 'timeout' => 15, 'headers' => $headers ) );
 		if ( is_wp_error( $res ) || 200 !== wp_remote_retrieve_response_code( $res ) ) {
-			return null;
+			return self::fail( 'API GitHub', $res );
 		}
 		$r = json_decode( wp_remote_retrieve_body( $res ), true );
 		if ( ! is_array( $r ) || empty( $r['tag_name'] ) ) {
@@ -92,7 +129,8 @@ class GWSC_Updater {
 			}
 		}
 		if ( ! $zip ) {
-			return null; // rilis belum punya zip (GitHub Actions belum selesai)
+			self::$errors[] = 'API GitHub: rilis ' . $r['tag_name'] . ' belum berisi ' . self::ASSET;
+			return null;
 		}
 		return array(
 			'version'      => ltrim( $r['tag_name'], 'vV' ),
@@ -105,6 +143,33 @@ class GWSC_Updater {
 				'description' => 'Membuat gambar & story video dari artikel lalu mengirimnya ke n8n untuk diposting ke Instagram, Facebook Page, Threads & Pinterest.',
 				'changelog'   => self::md_to_html( (string) ( $r['body'] ?? '' ) ),
 			),
+		);
+	}
+
+	/** Cadangan: baca versi dari file plugin di branch main, zip dari halaman Release. */
+	private static function from_raw() {
+		$base = 'https://raw.githubusercontent.com/' . self::repo() . '/main/';
+		$res  = wp_remote_get( $base . 'gwigwi-social-card.php?t=' . time(), array( 'timeout' => 15 ) );
+		if ( is_wp_error( $res ) || 200 !== wp_remote_retrieve_response_code( $res ) ) {
+			return self::fail( 'raw.githubusercontent.com', $res );
+		}
+		if ( ! preg_match( '/^\s*\*\s*Version:\s*([0-9.]+)/m', wp_remote_retrieve_body( $res ), $m ) ) {
+			self::$errors[] = 'raw: versi tidak terbaca';
+			return null;
+		}
+		$ver       = $m[1];
+		$changelog = '';
+		$cl        = wp_remote_get( $base . 'CHANGELOG.md?t=' . time(), array( 'timeout' => 10 ) );
+		if ( ! is_wp_error( $cl ) && 200 === wp_remote_retrieve_response_code( $cl ) ) {
+			$changelog = self::md_to_html( wp_remote_retrieve_body( $cl ) );
+		}
+		return array(
+			'version'      => $ver,
+			'download_url' => 'https://github.com/' . self::repo() . '/releases/download/v' . $ver . '/' . self::ASSET,
+			'homepage'     => 'https://github.com/' . self::repo() . '/releases',
+			'requires'     => '5.8',
+			'requires_php' => '7.4',
+			'sections'     => array( 'changelog' => $changelog ),
 		);
 	}
 
@@ -217,7 +282,7 @@ class GWSC_Updater {
 		delete_site_transient( 'update_plugins' );
 		wp_update_plugins();
 		if ( ! $info ) {
-			$msg = '❌ Info rilis tidak bisa dibaca dari ' . self::source_label() . ' (repo private tanpa token, atau belum ada rilis berisi zip).';
+			$msg = '❌ Info rilis tidak bisa dibaca dari ' . self::source_label() . '. Penyebab: ' . ( self::last_error() ? self::last_error() : 'tidak diketahui' );
 		} elseif ( version_compare( $info['version'], GWSC_VERSION, '>' ) ) {
 			$msg = '🔔 Versi baru ' . $info['version'] . ' tersedia. Klik "update now" di bawah.';
 		} else {

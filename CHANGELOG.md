@@ -1,5 +1,9 @@
 # Changelog — GwiGwi Social Card
 
+## 1.9.1 — 2026-11-28
+- Cek update menampilkan penyebab gagal (DNS, HTTP, batas akses API)
+- Jalur cadangan lewat raw.githubusercontent.com bila API GitHub gagal/terbatas
+
 ## 1.9.0 — 2026-11-28
 - Update otomatis dari **GitHub Releases** (notifikasi "Update now" & auto-update di dashboard WordPress)
 - Mendukung repo private lewat token GitHub (opsional)
