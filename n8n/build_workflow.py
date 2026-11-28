@@ -3,7 +3,7 @@ import json, uuid
 def nid():
     return str(uuid.uuid4())
 
-WORKFLOW_VERSION = "2.0.2"
+WORKFLOW_VERSION = "2.0.3"
 
 CONFIG_JS = r"""// ================== ⚙️ CONFIG — ISI DI SINI ==================
 // Node ini TIDAK ditimpa saat workflow diperbarui otomatis oleh "GwiGwi — Updater".
@@ -108,7 +108,7 @@ Aturan:
 - Hanya pakai fakta yang ada di artikel. Jangan mengarang angka, tanggal, harga, atau kutipan.
 - Jangan menulis ulang judul persis; buka dengan hook yang bikin penasaran.
 - Emoji secukupnya (maks 3).
-Kirim hasilnya dengan memanggil tool tulis_caption (satu kali), isi semua kolom.
+WAJIB: kirim hasilnya dengan memanggil tool tulis_caption satu kali dan isi semua kolom. Jangan menulis teks lain.
 
 instagram:
 - 2–4 paragraf pendek (total maks 1.200 karakter).
@@ -167,7 +167,7 @@ return [{
           required: ['instagram', 'threads', 'facebook', 'pinterest'],
         },
       }],
-      tool_choice: { type: 'tool', name: 'tulis_caption' },
+      tool_choice: { type: 'auto' },
       messages: [{ role: 'user', content: user }],
     },
   },
@@ -194,7 +194,7 @@ const tool = blocks.find(c => c.type === 'tool_use' && c.input);
 let cap = tool ? tool.input : null;
 if (!cap) {
   // Cadangan: balasan berupa teks JSON
-  const text = blocks.filter(c => c.type === 'text').map(c => c.text).join('');
+  const text = blocks.filter(c => c.type === 'text').map(c => c.text).join('').replace(/```(?:json)?/g, '');
   const a = text.indexOf('{'), b = text.lastIndexOf('}');
   try { cap = JSON.parse(text.slice(a, b + 1)); } catch (err) { cap = null; }
   if (!cap) {
