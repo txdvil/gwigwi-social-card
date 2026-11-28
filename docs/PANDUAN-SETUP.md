@@ -158,6 +158,17 @@ Setelah itu semuanya otomatis: setiap artikel baru terbit, ±20 detik kemudian l
 
 ---
 
+## 9. Update plugin otomatis (GitHub)
+
+- Kode plugin ada di **github.com/txdvil/gwigwi-social-card** (public, tanpa token/secret).
+- Setiap versi baru terbit sebagai **GitHub Release** berisi `gwigwi-social-card.zip`. Release dibuat otomatis oleh GitHub Actions saat versi plugin dinaikkan di branch `main`.
+- WordPress mengecek rilis terbaru sekitar 2× sehari, lalu menampilkan **Update now** di halaman Plugins dan Dashboard → Updates.
+- Aktifkan **Enable auto-updates** di baris plugin supaya versi baru terpasang sendiri.
+- Ingin cek saat itu juga: klik **Cek update sekarang** di bawah nama plugin (halaman Plugins).
+- Repo dijadikan private? Isi **Token GitHub** (fine-grained, akses *Contents: Read* ke repo ini) di Settings → GwiGwi Social Card → Update plugin.
+
+---
+
 ## Fitur di editor artikel (kotak "Social Card")
 
 - **Teks di gambar**: isi kalau ingin teks berbeda dari judul (misalnya versi lebih pendek atau lebih menarik).
