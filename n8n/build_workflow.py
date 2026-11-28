@@ -3,7 +3,7 @@ import json, uuid
 def nid():
     return str(uuid.uuid4())
 
-WORKFLOW_VERSION = "2.0.0"
+WORKFLOW_VERSION = "2.0.1"
 
 CONFIG_JS = r"""// ================== ⚙️ CONFIG — ISI DI SINI ==================
 // Node ini TIDAK ditimpa saat workflow diperbarui otomatis oleh "GwiGwi — Updater".
@@ -286,8 +286,13 @@ def wait(name, secs, pos):
 
 # ---- triggers & config
 add("Webhook WordPress", "n8n-nodes-base.webhook", 2,
-    {"httpMethod": "POST", "path": "gwigwi-social", "responseMode": "onReceived", "options": {}},
+    {"httpMethod": "POST", "path": "gwigwi-social", "responseMode": "responseNode", "options": {}},
     [0, 300], webhookId=nid())
+# Balas "OK" ke WordPress SEGERA (cabang paling atas = dijalankan pertama), proses posting lanjut di belakang.
+add("Balas OK ke WordPress", "n8n-nodes-base.respondToWebhook", 1.1,
+    {"respondWith": "json", "responseBody": "={{ JSON.stringify({ ok: true, message: 'Workflow was started' }) }}", "options": {}},
+    [200, 120])
+link("Webhook WordPress", "Balas OK ke WordPress")
 add("Tiap 7 hari (refresh token)", "n8n-nodes-base.scheduleTrigger", 1.2,
     {"rule": {"interval": [{"field": "days", "daysInterval": 7, "triggerAtHour": 3}]}}, [0, 1300])
 code("⚙️ CONFIG", CONFIG_JS, [200, 500])
