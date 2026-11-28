@@ -1,0 +1,50 @@
+name: Release plugin
+
+# Push tag vX.Y.Z -> buat zip plugin -> terbitkan GitHub Release.
+# Situs WordPress mengecek rilis terbaru dan menampilkan "Update now".
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cek versi plugin sama dengan tag
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VER=$(grep -m1 -E '^\s*\*\s*Version:' gwigwi-social-card.php | awk '{print $NF}')
+          echo "Tag: $TAG  |  Versi di plugin: $VER"
+          if [ "$TAG" != "$VER" ]; then echo "::error::Versi di gwigwi-social-card.php ($VER) tidak sama dengan tag ($TAG)"; exit 1; fi
+
+      - name: Lint PHP
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Buat zip plugin
+        run: |
+          mkdir -p build/gwigwi-social-card
+          cp -r gwigwi-social-card.php includes assets docs build/gwigwi-social-card/
+          cd build && zip -rq gwigwi-social-card.zip gwigwi-social-card
+          unzip -l gwigwi-social-card.zip | tail -3
+
+      - name: Ambil catatan rilis dari CHANGELOG.md
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          awk -v v="$TAG" '
+            $0 ~ "^## " { if (p) exit; if (index($0, v)) { p=1; next } }
+            p { print }
+          ' CHANGELOG.md > build/notes.md
+          [ -s build/notes.md ] || echo "Versi $TAG" > build/notes.md
+          cat build/notes.md
+
+      - name: Terbitkan release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: build/notes.md
+          files: build/gwigwi-social-card.zip
