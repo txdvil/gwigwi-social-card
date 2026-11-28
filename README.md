@@ -12,3 +12,10 @@ Plugin WordPress untuk gwigwi.com: saat artikel terbit, plugin membuat gambar po
 3. Commit & push ke `main`.
 4. GitHub Actions otomatis membuat tag `vX.Y.Z`, `gwigwi-social-card.zip`, dan GitHub Release.
 5. Situs WordPress menampilkan notifikasi update (atau terpasang otomatis bila auto-update aktif).
+
+## Workflow n8n
+- `n8n/gwigwi-n8n-workflow.json` — workflow utama (versi di `WORKFLOW_VERSION`, node *Siapkan config*)
+- `n8n/gwigwi-n8n-updater.json` — memperbarui workflow utama dari repo ini setiap hari
+- `n8n/build_workflow.py`, `n8n/build_updater.py` — generator JSON (ubah di sini, lalu jalankan `python3 build_workflow.py`)
+
+Rilis workflow baru: naikkan `WORKFLOW_VERSION` di `build_workflow.py`, generate ulang JSON, commit & push ke `main`. Updater di n8n akan memasangnya otomatis.

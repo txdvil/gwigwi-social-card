@@ -1,0 +1,520 @@
+{
+  "name": "GwiGwi — Updater",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 4,
+              "triggerAtMinute": 17
+            }
+          ]
+        }
+      },
+      "id": "2584e68c-e46d-41af-8954-9d31ddc3459a",
+      "name": "Tiap hari jam 04.00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ed23e4ed-f47b-46b3-a87a-7d62b522a3fa",
+      "name": "Update sekarang (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ================== ⚙️ UPDATER CONFIG — ISI DI SINI ==================\nconst UPDATER = {\n  // Alamat n8n Anda\n  n8n_url: 'https://n8n.thomm.my.id',\n\n  // n8n → Settings → n8n API → Create an API key\n  n8n_api_key: 'ISI_API_KEY_N8N',\n\n  // ID workflow utama \"GwiGwi — Auto Post\": lihat URL saat workflow dibuka,\n  // misalnya n8n.thomm.my.id/workflow/AbCdEf123  →  'AbCdEf123'\n  workflow_id: 'ISI_ID_WORKFLOW_UTAMA',\n\n  // Sumber versi terbaru (biarkan)\n  github_raw: 'https://raw.githubusercontent.com/txdvil/gwigwi-social-card/main/n8n/gwigwi-n8n-workflow.json',\n\n  // true = paksa pasang ulang walau versinya sama (untuk perbaikan darurat)\n  force: false,\n};\n// =====================================================================\nconst base = UPDATER.n8n_url.replace(/\\/+$/, '');\nreturn [{ json: { ...UPDATER, api: base + '/api/v1' } }];"
+      },
+      "id": "129b7277-4ffd-4d60-ac5f-6aa6f477860d",
+      "name": "⚙️ UPDATER CONFIG",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.github_raw }}?t={{ Date.now() }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "0791bcdb-a215-46c8-87d6-82b467cf7401",
+      "name": "Ambil versi terbaru (GitHub)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        290
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('⚙️ UPDATER CONFIG').first().json.api }}/workflows/{{ $('⚙️ UPDATER CONFIG').first().json.workflow_id }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "={{ $('⚙️ UPDATER CONFIG').first().json.n8n_api_key }}"
+            }
+          ]
+        }
+      },
+      "id": "feee3529-8a91-4377-bef1-497d15415502",
+      "name": "Ambil workflow saat ini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        290
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('⚙️ UPDATER CONFIG').first().json;\nconst latest = $('Ambil versi terbaru (GitHub)').first().json;\nconst cur = $('Ambil workflow saat ini').first().json;\n\nconst ver = (wf) => {\n  const n = (wf.nodes || []).find((x) => x.name === 'Siapkan config');\n  const m = n && String((n.parameters || {}).jsCode || '').match(/WORKFLOW_VERSION = '([\\d.]+)'/);\n  return m ? m[1] : '0.0.0';\n};\nconst cmp = (a, b) => {\n  const x = a.split('.').map(Number), y = b.split('.').map(Number);\n  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }\n  return 0;\n};\n\nif (!Array.isArray(latest.nodes) || !latest.connections) {\n  throw new Error('File workflow dari GitHub tidak valid. Update dibatalkan.');\n}\nif (!Array.isArray(cur.nodes)) {\n  throw new Error('Workflow utama tidak bisa dibaca. Cek workflow_id dan API key.');\n}\n\nconst from = ver(cur), to = ver(latest);\nif (cmp(to, from) <= 0 && !cfg.force) {\n  return [{ json: { action: 'none', from, to, message: `✅ Sudah versi terbaru (${from}).` } }];\n}\n\nconst byName = Object.fromEntries(cur.nodes.map((n) => [n.name, n]));\nconst userCfg = byName['⚙️ CONFIG'];\nif (!userCfg || !String((userCfg.parameters || {}).jsCode || '').includes('__user')) {\n  throw new Error('Node ⚙️ CONFIG versi lama (sebelum 2.0.0) atau tidak ditemukan. Impor workflow 2.0.0 secara manual sekali, lalu Updater bisa dipakai. Update dibatalkan agar token tidak hilang.');\n}\n\nconst clone = (o) => JSON.parse(JSON.stringify(o));\nconst nodes = latest.nodes.map((n) => {\n  const c = clone(n);\n  const old = byName[n.name];\n  if (n.name === '⚙️ CONFIG') c.parameters = clone(userCfg.parameters);   // token & secret Anda dipertahankan\n  if (old && old.webhookId && c.webhookId) c.webhookId = old.webhookId;    // URL webhook tetap sama\n  if (old && old.id) c.id = old.id;\n  if (old && old.position && n.name === '⚙️ CONFIG') c.position = old.position;\n  return c;\n});\n\nconst allowedSettings = ['executionOrder', 'saveDataErrorExecution', 'saveDataSuccessExecution', 'saveManualExecutions', 'saveExecutionProgress', 'executionTimeout', 'errorWorkflow', 'timezone'];\nconst pick = (s) => Object.fromEntries(Object.entries(s || {}).filter(([k]) => allowedSettings.includes(k)));\n\nconst update = {\n  name: cur.name,\n  nodes,\n  connections: latest.connections,\n  settings: { ...pick(cur.settings), ...pick(latest.settings) },\n};\nif (cur.staticData) update.staticData = cur.staticData;            // token hasil refresh (Threads, Pinterest) dipertahankan\n\nconst stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');\nconst backup = {\n  name: `${cur.name} — backup v${from} (${stamp})`,\n  nodes: cur.nodes.map((n) => { const c = clone(n); delete c.webhookId; return c; }),\n  connections: cur.connections,\n  settings: pick(cur.settings),\n};\n\nreturn [{ json: { action: 'update', from, to, was_active: !!cur.active, update, backup } }];"
+      },
+      "id": "5f0518ea-9a95-4f58-8ae2-655266ccb431",
+      "name": "Bandingkan & siapkan update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nreturn d.action === 'update' ? [{ json: d }] : [];"
+      },
+      "id": "b7723291-9a2a-4510-ac04-13bdff3dbf89",
+      "name": "Perlu update?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { hasil: $input.first().json.message } }];"
+      },
+      "id": "9fb8fd4b-9e07-4ef8-ab84-9059d87fb57c",
+      "name": "Sudah terbaru",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nreturn d.action === 'none' ? [{ json: d }] : [];"
+      },
+      "id": "d521f94e-5938-491a-a2c6-1c513d0b60ba",
+      "name": "Gate sudah terbaru",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ UPDATER CONFIG').first().json.api }}/workflows",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "={{ $('⚙️ UPDATER CONFIG').first().json.n8n_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.backup) }}"
+      },
+      "id": "af9b9948-4bb5-4c2f-9dcd-2786db9e665d",
+      "name": "Simpan backup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('⚙️ UPDATER CONFIG').first().json.api }}/workflows/{{ $('⚙️ UPDATER CONFIG').first().json.workflow_id }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "={{ $('⚙️ UPDATER CONFIG').first().json.n8n_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Perlu update?').first().json.update) }}"
+      },
+      "id": "df418a0b-a936-40cd-bd7e-e08556a911bf",
+      "name": "Perbarui workflow utama",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $('Perlu update?').first().json;\nreturn d.was_active ? [{ json: d }] : [{ json: { ...d, skip_publish: true } }];"
+      },
+      "id": "456a7275-591e-48e6-99c7-622720014e86",
+      "name": "Perlu publish?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1900,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nreturn d.skip_publish ? [] : [{ json: d }];"
+      },
+      "id": "7278ce51-92ae-4c7f-bc80-1815d10cf62e",
+      "name": "Gate publish",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nreturn d.skip_publish ? [{ json: d }] : [];"
+      },
+      "id": "c962ce57-e688-42d4-8441-98d95c0886f9",
+      "name": "Gate tanpa publish",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ UPDATER CONFIG').first().json.api }}/workflows/{{ $('⚙️ UPDATER CONFIG').first().json.workflow_id }}/activate",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "={{ $('⚙️ UPDATER CONFIG').first().json.n8n_api_key }}"
+            }
+          ]
+        }
+      },
+      "id": "fcbd8192-ac69-4828-a8d7-3cacdf3f4255",
+      "name": "Publish ulang",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $('Perlu update?').first().json;\nreturn [{ json: { hasil: `✅ Workflow utama diperbarui dari v${d.from} ke v${d.to}. Backup v${d.from} tersimpan sebagai workflow nonaktif.` } }];"
+      },
+      "id": "70873b24-8f7a-499e-83b0-04ef6d293de5",
+      "name": "✅ Update berhasil",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json || {};\nconst e = j.error || {};\nconst msg = e.description || e.message || JSON.stringify(j).slice(0, 400);\nreturn [{ json: { hasil: '❌ Update gagal: ' + msg + ' — workflow utama tetap memakai versi lama (kecuali gagal di langkah Publish: buka workflow utama lalu klik Publish manual).' } }];"
+      },
+      "id": "aa1a70b3-5917-4122-a603-b03bf9e4e062",
+      "name": "❌ Update gagal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1900,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## GwiGwi — Updater v1.0.0\nMemperbarui workflow **GwiGwi — Auto Post** dari GitHub setiap hari.\n\n1. Isi **⚙️ UPDATER CONFIG** (API key n8n + ID workflow utama).\n2. **Publish/Activate** workflow ini.\n3. Uji: klik **Update sekarang (manual)** → Execute.\n\nNode ⚙️ CONFIG & token hasil refresh di workflow utama **tidak ditimpa**. Versi lama disimpan sebagai backup (nonaktif).",
+        "height": 260,
+        "width": 400,
+        "color": 4
+      },
+      "id": "aba6a448-1243-4fe1-8b94-7b65d1614da9",
+      "name": "Catatan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -120
+      ]
+    }
+  ],
+  "connections": {
+    "Tiap hari jam 04.00": {
+      "main": [
+        [
+          {
+            "node": "⚙️ UPDATER CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update sekarang (manual)": {
+      "main": [
+        [
+          {
+            "node": "⚙️ UPDATER CONFIG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ UPDATER CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Ambil versi terbaru (GitHub)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ambil versi terbaru (GitHub)": {
+      "main": [
+        [
+          {
+            "node": "Ambil workflow saat ini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ambil workflow saat ini": {
+      "main": [
+        [
+          {
+            "node": "Bandingkan & siapkan update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bandingkan & siapkan update": {
+      "main": [
+        [
+          {
+            "node": "Perlu update?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gate sudah terbaru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate sudah terbaru": {
+      "main": [
+        [
+          {
+            "node": "Sudah terbaru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Perlu update?": {
+      "main": [
+        [
+          {
+            "node": "Simpan backup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simpan backup": {
+      "main": [
+        [
+          {
+            "node": "Perbarui workflow utama",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "❌ Update gagal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Perbarui workflow utama": {
+      "main": [
+        [
+          {
+            "node": "Perlu publish?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "❌ Update gagal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Perlu publish?": {
+      "main": [
+        [
+          {
+            "node": "Gate publish",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gate tanpa publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate publish": {
+      "main": [
+        [
+          {
+            "node": "Publish ulang",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish ulang": {
+      "main": [
+        [
+          {
+            "node": "✅ Update berhasil",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "❌ Update gagal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate tanpa publish": {
+      "main": [
+        [
+          {
+            "node": "✅ Update berhasil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "active": false
+}

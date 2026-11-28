@@ -8,7 +8,7 @@
         "responseMode": "onReceived",
         "options": {}
       },
-      "id": "5b4fc49e-4bb8-4e21-8f1f-cbbc5035cbff",
+      "id": "4f51ab57-9ce0-4814-9b19-cdef05d642f7",
       "name": "Webhook WordPress",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -16,7 +16,7 @@
         0,
         300
       ],
-      "webhookId": "2c718dc6-5ec6-4a8e-a93a-59003a21b04d"
+      "webhookId": "2ed66ed4-59dc-4c86-bc2b-b17fd73cc0d4"
     },
     {
       "parameters": {
@@ -30,7 +30,7 @@
           ]
         }
       },
-      "id": "96e0f666-4ee2-4d22-8949-4b39643ab907",
+      "id": "438582a3-6ca6-49f0-9492-35edc96266e5",
       "name": "Tiap 7 hari (refresh token)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -41,14 +41,27 @@
     },
     {
       "parameters": {
-        "jsCode": "// ================== ⚙️ CONFIG — ISI DI SINI ==================\nconst CONFIG = {\n  // Salin dari WordPress: Settings → GwiGwi Social Card → Secret key\n  secret: 'TEMPEL_SECRET_DARI_WORDPRESS',\n\n  // API key Claude (console.anthropic.com)\n  anthropic_api_key: 'sk-ant-...',\n  claude_model: 'claude-sonnet-5-5',\n  caption_language: 'Bahasa Indonesia',\n\n  // Instagram (Instagram API with Unified Login — token tidak kedaluwarsa)\n  ig_user_id: 'ISI_IG_ACCOUNT_ID',       // \"id\" dari /me/assigned_instagram_accounts\n  ig_access_token: 'ISI_TOKEN_INSTAGRAM',\n  ig_api_version: 'v26.0',\n\n  // Threads\n  threads_access_token: 'ISI_TOKEN_THREADS',\n\n  // Facebook Page\n  fb_page_id: 'ISI_PAGE_ID',\n  fb_page_token: 'ISI_PAGE_ACCESS_TOKEN', // Page token dari long-lived user token = tidak kedaluwarsa\n  fb_api_version: 'v26.0',\n\n  // Pinterest (kosongkan pinterest_board_id untuk menonaktifkan)\n  pinterest_app_id: 'ISI_APP_ID_PINTEREST',\n  pinterest_app_secret: 'ISI_APP_SECRET_PINTEREST',\n  pinterest_board_id: '',               // diisi setelah \"Hubungkan Pinterest\" (ID board tampil di halaman sukses)\n  pinterest_api_base: 'https://api.pinterest.com/v5',\n  pinterest_redirect_uri: 'https://n8n.thomm.my.id/webhook/pinterest',\n};\n// =============================================================\n\n// Token yang sudah di-refresh otomatis disimpan di sini.\n// Kalau Anda menempel token BARU di atas, token baru itulah yang dipakai.\nconst store = $getWorkflowStaticData('global');\nfunction token(key) {\n  if (CONFIG[key] && store[key + '_seed'] !== CONFIG[key]) {\n    store[key + '_seed'] = CONFIG[key];\n    store[key] = CONFIG[key];\n  }\n  return store[key] || CONFIG[key];\n}\n\nconst input = $input.first().json;\nlet trigger = 'schedule';\nif (input.headers !== undefined) {\n  trigger = (input.body && input.body.event) ? 'webhook' : 'pinterest';\n}\n\nreturn [{\n  json: {\n    trigger,\n    headers: input.headers || {},\n    body: input.body || {},\n    query: input.query || {},\n    config: {\n      ...CONFIG,\n      ig_access_token: token('ig_access_token'),\n      threads_access_token: token('threads_access_token'),\n      pinterest_access_token: store.pinterest_access_token || '',\n      pinterest_refresh_token: store.pinterest_refresh_token || '',\n    },\n  },\n}];"
+        "jsCode": "// ================== ⚙️ CONFIG — ISI DI SINI ==================\n// Node ini TIDAK ditimpa saat workflow diperbarui otomatis oleh \"GwiGwi — Updater\".\n// Isi token & secret Anda di bawah. Kolom kosong = fitur itu tidak dipakai.\nconst CONFIG = {\n  // Salin dari WordPress: Settings → GwiGwi Social Card → Secret key\n  secret: 'TEMPEL_SECRET_DARI_WORDPRESS',\n\n  // API key Claude (console.anthropic.com)\n  anthropic_api_key: 'sk-ant-...',\n\n  // Instagram (Unified login): \"id\" dari /me/assigned_instagram_accounts\n  ig_user_id: '',\n  ig_access_token: '',\n\n  // Threads\n  threads_access_token: '',\n\n  // Facebook Page\n  fb_page_id: '',\n  fb_page_token: '',\n\n  // Pinterest (kosongkan pinterest_board_id untuk menonaktifkan)\n  pinterest_app_id: '',\n  pinterest_app_secret: '',\n  pinterest_board_id: '',\n\n  // Opsional — kosong = pakai bawaan dari node \"Siapkan config\":\n  // claude_model: 'claude-sonnet-5-5',\n  // caption_language: 'Bahasa Indonesia',\n};\n// =============================================================\nreturn [{ json: { ...$input.first().json, __user: CONFIG } }];"
       },
-      "id": "b1db3d58-c894-41e9-9b7a-128b4593f95b",
+      "id": "b3d6e39c-bafa-4a84-b9eb-c3ee287df094",
       "name": "⚙️ CONFIG",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        240,
+        200,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dikelola otomatis — JANGAN diedit (akan ditimpa saat update). Isi token di node ⚙️ CONFIG.\nconst WORKFLOW_VERSION = '2.0.0';\nconst DEFAULTS = {\n  claude_model: 'claude-sonnet-5-5',\n  caption_language: 'Bahasa Indonesia',\n  ig_api_version: 'v26.0',\n  fb_api_version: 'v26.0',\n  pinterest_api_base: 'https://api.pinterest.com/v5',\n  pinterest_redirect_uri: 'https://n8n.thomm.my.id/webhook/pinterest',\n};\n\nconst input = $input.first().json;\nconst CONFIG = { ...DEFAULTS };\nfor (const [k, v] of Object.entries(input.__user || {})) {\n  if (v !== '' && v !== null && v !== undefined) CONFIG[k] = v;\n}\n\n// Token yang sudah di-refresh otomatis disimpan di sini.\n// Kalau Anda menempel token BARU di ⚙️ CONFIG, token baru itulah yang dipakai.\nconst store = $getWorkflowStaticData('global');\nfunction token(key) {\n  if (CONFIG[key] && store[key + '_seed'] !== CONFIG[key]) {\n    store[key + '_seed'] = CONFIG[key];\n    store[key] = CONFIG[key];\n  }\n  return store[key] || CONFIG[key] || '';\n}\n\nlet trigger = 'schedule';\nif (input.headers !== undefined) {\n  trigger = (input.body && input.body.event) ? 'webhook' : 'pinterest';\n}\n\nreturn [{\n  json: {\n    trigger,\n    workflow_version: WORKFLOW_VERSION,\n    headers: input.headers || {},\n    body: input.body || {},\n    query: input.query || {},\n    config: {\n      ...CONFIG,\n      ig_access_token: token('ig_access_token'),\n      threads_access_token: token('threads_access_token'),\n      pinterest_access_token: store.pinterest_access_token || '',\n      pinterest_refresh_token: store.pinterest_refresh_token || '',\n    },\n  },\n}];"
+      },
+      "id": "3c52a968-9eaa-4000-afbf-71ce73406b49",
+      "name": "Siapkan config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        360,
         500
       ]
     },
@@ -56,7 +69,7 @@
       "parameters": {
         "jsCode": "const it = $input.first().json;\nif (it.trigger !== 'webhook') return [];          // jalur jadwal → berhenti di sini\n\nconst sent = it.headers['x-gwigwi-secret'] || '';\nif (!it.config.secret || sent !== it.config.secret) {\n  throw new Error('Secret dari WordPress tidak cocok. Samakan secret di node ⚙️ CONFIG.');\n}\n\nconst p = it.body;\nif (p.event === 'test') return [];                 // tombol \"Tes koneksi\" di WordPress\nif (p.event === 'story_only') {\n  if (!p.story_url) throw new Error('Story dari WordPress tidak punya story_url.');\n} else if (!p.image_url || !p.url) throw new Error('Data dari WordPress tidak lengkap (image_url / url).');\n\nconst system = `Kamu social media editor GwiGwi (gwigwi.com), media online tentang pop culture Jepang, teknologi/gadget, anime, manga, game, dan film.\nTulis caption dalam ${it.config.caption_language}, gaya santai tapi informatif, seperti media yang dekat dengan pembacanya.\nAturan:\n- Hanya pakai fakta yang ada di artikel. Jangan mengarang angka, tanggal, harga, atau kutipan.\n- Jangan menulis ulang judul persis; buka dengan hook yang bikin penasaran.\n- Emoji secukupnya (maks 3).\nBalas HANYA dengan JSON valid, tanpa teks lain, dengan format:\n{\"instagram\": \"...\", \"threads\": \"...\", \"facebook\": \"...\", \"pinterest\": {\"title\": \"...\", \"description\": \"...\"}}\n\ninstagram:\n- 2–4 paragraf pendek (total maks 1.200 karakter).\n- JANGAN tulis URL apa pun (link di caption Instagram tidak bisa diklik).\n- Tutup dengan CTA: ajak baca selengkapnya di gwigwi.com lewat link di bio.\n- Baris terakhir: 3–5 hashtag relevan (huruf kecil), termasuk #gwigwi.\n\nthreads:\n- Maks 380 karakter, 1–2 kalimat + CTA singkat ajak baca selengkapnya.\n- JANGAN tulis URL (akan ditambahkan otomatis di akhir).\n- Tanpa hashtag.\n\nfacebook:\n- 2–3 paragraf pendek (total maks 900 karakter), boleh sedikit lebih lengkap dari Threads.\n- JANGAN tulis URL (link artikel ditambahkan otomatis di akhir).\n- Tutup dengan CTA ajak baca selengkapnya di gwigwi.com.\n- Maks 3 hashtag di baris terakhir, termasuk #gwigwi.\n\npinterest:\n- title: maks 90 karakter, kaya kata kunci yang dicari orang (judul game/anime/gadget), tanpa emoji.\n- description: maks 450 karakter, 2–3 kalimat informatif dengan kata kunci natural + ajakan baca di gwigwi.com, boleh 2–4 hashtag di akhir. Jangan tulis URL.`;\n\nconst user = `Judul: ${p.title}\nKategori: ${(p.categories || []).join(', ')}\nTag: ${(p.tags || []).join(', ')}\nRingkasan: ${p.excerpt}\nIsi artikel (potongan):\n${p.content}`;\n\nreturn [{\n  json: {\n    post: p,\n    config: it.config,\n    claudeBody: {\n      model: it.config.claude_model,\n      max_tokens: 1500,\n      system,\n      messages: [{ role: 'user', content: user }],\n    },\n  },\n}];"
       },
-      "id": "fcd7e88e-79d8-4ce8-889e-e0f5989e98d0",
+      "id": "8daf6789-81ce-4ef9-963d-5c10996312cf",
       "name": "Validasi & siapkan prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -87,7 +100,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.claudeBody) }}"
       },
-      "id": "bac28450-67e0-4282-a7b7-7d9b7b9792e6",
+      "id": "78146d80-d7c6-4179-ab34-0535511f3294",
       "name": "Claude: tulis caption",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -103,7 +116,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nreturn d.post.event === 'story_only' ? [] : [{ json: d }];"
       },
-      "id": "86b1e5e5-3c12-4420-ab1c-29cd62c4ac75",
+      "id": "8097a013-e0ae-4157-84fa-d137973c2e56",
       "name": "Perlu caption AI?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -116,7 +129,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nreturn d.post.event === 'story_only' ? [{ json: { story_only: true } }] : [];"
       },
-      "id": "0bc96e90-d961-4782-be46-84e78834ba65",
+      "id": "73f114cc-8136-4691-b9e9-dbee21434b9a",
       "name": "Story dari antrean?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -129,7 +142,7 @@
       "parameters": {
         "jsCode": "const res = $input.first().json;\nconst prev = $('Validasi & siapkan prompt').first().json;\nconst p = prev.post;\n\n// Story dari antrean: tanpa caption AI.\nif (res.story_only) {\n  return [{ json: {\n    post_id: p.post_id, image_url: p.image_url || '', url: p.url, callback_url: p.callback_url,\n    instagram_caption: '', threads_text: '', facebook_caption: '',\n    pinterest_title: '', pinterest_description: '', title: p.title || '',\n    targets: p.targets || {}, story_url: p.story_url || '', story_type: p.story_type || '',\n    config: prev.config,\n  } }];\n}\n\nconst text = (res.content || []).filter(c => c.type === 'text').map(c => c.text).join('');\nconst s = text.indexOf('{'), e = text.lastIndexOf('}');\nlet cap;\ntry { cap = JSON.parse(text.slice(s, e + 1)); }\ncatch (err) { throw new Error('Balasan Claude bukan JSON: ' + text.slice(0, 300)); }\n\nlet ig = String(cap.instagram || '').trim();\nif (!ig) throw new Error('Caption Instagram kosong.');\nif (ig.length > 2200) ig = ig.slice(0, 2190).trimEnd() + '…';\n\n// Threads: maks 500 karakter termasuk link\nconst tail = '\\n\\n' + p.url;\nlet th = String(cap.threads || '').replace(p.url, '').trim();\nconst room = 500 - tail.length;\nif (th.length > room) th = th.slice(0, room - 1).trimEnd() + '…';\nth = th + tail;\n\n// Facebook: link bisa diklik, taruh di akhir\nlet fb = String(cap.facebook || cap.instagram || '').replace(p.url, '').trim();\nif (fb.length > 5000) fb = fb.slice(0, 4990).trimEnd() + '…';\nfb = fb + '\\n\\n👉 Baca selengkapnya: ' + p.url;\n\nreturn [{\n  json: {\n    post_id: p.post_id,\n    image_url: p.image_url,\n    url: p.url,\n    callback_url: p.callback_url,\n    instagram_caption: ig,\n    threads_text: th,\n    facebook_caption: fb,\n    pinterest_title: String((cap.pinterest && cap.pinterest.title) || p.title).trim().slice(0, 100),\n    pinterest_description: String((cap.pinterest && cap.pinterest.description) || p.excerpt || '').replace(p.url, '').trim().slice(0, 500),\n    title: p.title,\n    targets: p.targets || {},\n    story_url: p.story_url || '',\n    story_type: p.story_type || '',\n    config: prev.config,\n  },\n}];"
       },
-      "id": "f9c76cc9-6ab7-4f08-986b-e5fa1a654e9b",
+      "id": "17d1faf7-e5c2-422d-a425-c792774e17d5",
       "name": "Ambil caption",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -162,7 +175,7 @@
           ]
         }
       },
-      "id": "21b5f9bc-91c7-4721-b9a3-84c34a8399d0",
+      "id": "d0aab306-7746-4943-86e6-6b83e93e8b64",
       "name": "IG: buat container",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -180,7 +193,7 @@
         "amount": 20,
         "unit": "seconds"
       },
-      "id": "49cf0613-7a6b-4a0d-a71d-96df7309f21e",
+      "id": "de0762fc-6e50-4ae3-a532-db6d067d3285",
       "name": "IG: tunggu 20 dtk",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -188,7 +201,7 @@
         1440,
         100
       ],
-      "webhookId": "bd6c583c-c9e2-4ac0-a03d-ca89f0bb5b85"
+      "webhookId": "8319c4a0-213f-4bca-8f4c-4df73a5c9f17"
     },
     {
       "parameters": {
@@ -210,7 +223,7 @@
           ]
         }
       },
-      "id": "0b578e32-7484-49b1-864a-95092e5f2231",
+      "id": "332b7f6b-98cd-4716-aaa8-f175214f8547",
       "name": "IG: publish",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -242,7 +255,7 @@
           ]
         }
       },
-      "id": "a2c1ab9d-003f-454b-b743-d12cd8faabbb",
+      "id": "071a6ab7-7d8c-43ae-8d45-194cebbf001d",
       "name": "IG: ambil link",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -257,7 +270,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json;\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'instagram', status: 'success',\n            message: 'Terposting di Instagram', url: j.permalink || '' },\n}}];"
       },
-      "id": "c5d2f726-59c7-46ad-be77-eeb202ab939c",
+      "id": "c57e152e-c57b-45c6-b022-fb968abb9de7",
       "name": "IG sukses",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -270,7 +283,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json || {};\nconst e = j.error || {};\nlet msg = e.description || e.message || JSON.stringify(j).slice(0, 300);\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'instagram', status: 'error',\n            message: 'Gagal posting ke Instagram: ' + String(msg).slice(0, 250), url: '' },\n}}];"
       },
-      "id": "06c6df56-3ec5-43c2-889b-58a0a7012e03",
+      "id": "56803945-f4f8-45d2-88c0-e90cc905bc16",
       "name": "IG gagal",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -307,7 +320,7 @@
           ]
         }
       },
-      "id": "a0d6aca8-a0f2-4c6b-9d9c-0bd9fdc71ef7",
+      "id": "42a0c511-cb9c-4047-a170-4b9e20649a24",
       "name": "Threads: buat container",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -325,7 +338,7 @@
         "amount": 30,
         "unit": "seconds"
       },
-      "id": "10f687f7-d6c3-4611-bb83-411de9292e9f",
+      "id": "de0ce344-0aaa-4e10-afd2-820d6828c9aa",
       "name": "Threads: tunggu 30 dtk",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -333,7 +346,7 @@
         1440,
         440
       ],
-      "webhookId": "485914da-4985-475c-a0b9-a52b6ee25727"
+      "webhookId": "7c7e3837-092d-4d97-8099-022fc76f5aaf"
     },
     {
       "parameters": {
@@ -355,7 +368,7 @@
           ]
         }
       },
-      "id": "2fade2eb-6fc8-48b1-9dd4-428b1ba9fc05",
+      "id": "8b5f2fe6-2fa3-4a85-9466-f6a6b5d488eb",
       "name": "Threads: publish",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -387,7 +400,7 @@
           ]
         }
       },
-      "id": "86639f45-7537-4524-993c-3eb64e8f3c67",
+      "id": "84fb9bf3-3b2f-4e13-be36-409589f8698d",
       "name": "Threads: ambil link",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -402,7 +415,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json;\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'threads', status: 'success',\n            message: 'Terposting di Threads', url: j.permalink || '' },\n}}];"
       },
-      "id": "f70a51c4-5e9c-49ef-b9ca-4dc9dd8e2d29",
+      "id": "d4cb09ea-c8bf-43eb-bb0c-041a299413fa",
       "name": "Threads sukses",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -415,7 +428,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json || {};\nconst e = j.error || {};\nlet msg = e.description || e.message || JSON.stringify(j).slice(0, 300);\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'threads', status: 'error',\n            message: 'Gagal posting ke Threads: ' + String(msg).slice(0, 250), url: '' },\n}}];"
       },
-      "id": "ad5ca327-698a-4b83-bafe-98476c7a76b1",
+      "id": "acb53e9c-7696-41fc-98e6-427bd27f47de",
       "name": "Threads gagal",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -452,7 +465,7 @@
           ]
         }
       },
-      "id": "fb332fcc-b86b-4afa-978f-3c18d70b1577",
+      "id": "dc340040-d5e0-49bd-997a-a7834c74f1dc",
       "name": "FB: posting foto",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -469,7 +482,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json;\nconst pid = j.post_id || j.id || '';\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'facebook', status: 'success',\n            message: 'Terposting di Facebook Page', url: pid ? 'https://www.facebook.com/' + pid : '' },\n}}];"
       },
-      "id": "e12fc012-bde4-446d-be2e-1b1e97208d20",
+      "id": "ab9d152a-5c95-4bec-b656-8c553615eca8",
       "name": "FB sukses",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -482,7 +495,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json || {};\nconst e = j.error || {};\nlet msg = e.description || e.message || JSON.stringify(j).slice(0, 300);\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'facebook', status: 'error',\n            message: 'Gagal posting ke Facebook Page: ' + String(msg).slice(0, 250), url: '' },\n}}];"
       },
-      "id": "85a1b274-6509-4028-8f0a-4e09a1310b3d",
+      "id": "0ff40f61-e0e9-43d3-a556-6cf1fb74af2a",
       "name": "FB gagal",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -509,7 +522,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.report) }}"
       },
-      "id": "36f16059-b445-476d-9488-e82b794eb367",
+      "id": "519ee98d-8efa-4ab5-b325-3909b5445bd5",
       "name": "Lapor ke WordPress",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -526,7 +539,7 @@
       "parameters": {
         "jsCode": "const it = $input.first().json;\nif (it.trigger !== 'schedule') return [];   // jalur webhook → berhenti di sini\nreturn [{ json: { config: it.config } }];"
       },
-      "id": "4121621f-7662-4700-b895-a842c3a28311",
+      "id": "fd959314-eb88-4075-9603-d2a79cd16537",
       "name": "Jalur refresh token?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -554,7 +567,7 @@
           ]
         }
       },
-      "id": "057163bf-3497-43b3-a4cc-b30e8133a75d",
+      "id": "8e8aa586-d0fb-4a0f-8d39-65d3b5302876",
       "name": "Refresh token Threads",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -572,7 +585,7 @@
       "parameters": {
         "jsCode": "const store = $getWorkflowStaticData('global');\nconst out = {};\nconst th = $('Refresh token Threads').first().json;\nif (th && th.access_token) { store.threads_access_token = th.access_token; out.threads = 'diperbarui, berlaku ' + Math.round((th.expires_in||0)/86400) + ' hari'; }\nelse out.threads = 'GAGAL: ' + JSON.stringify(th).slice(0, 200);\nreturn [{ json: out }];"
       },
-      "id": "fea1c7a3-9e01-4cc2-8f87-5b687c7c79b1",
+      "id": "01cc58af-00c2-4182-a946-2ee15ad5b8c8",
       "name": "Simpan token baru",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -585,7 +598,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nconst t = d.targets || {};\nreturn (t.ig_feed !== false) ? [{ json: d }] : [];"
       },
-      "id": "d6f00097-3732-41d3-9a7d-4f0c05f08d93",
+      "id": "27f47b74-fffe-44a0-9ad6-77b5c5bb73d1",
       "name": "Mode: IG feed?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -598,7 +611,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nconst t = d.targets || {};\nreturn (t.threads !== false) ? [{ json: d }] : [];"
       },
-      "id": "ebc04784-3037-4cca-a9a6-5ddbf7fe18ce",
+      "id": "7107f5a7-ee9d-4947-b695-642e0dfc4b1a",
       "name": "Mode: Threads?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -611,7 +624,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nconst t = d.targets || {};\nreturn (t.fb_feed !== false) ? [{ json: d }] : [];"
       },
-      "id": "f7ccdc30-6f2a-4536-9b13-569263e7b94f",
+      "id": "6713214c-3e0e-46d3-8e55-b5d5cfd2a47e",
       "name": "Mode: FB feed?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -624,7 +637,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nconst t = d.targets || {};\nreturn (t.pinterest !== false) ? [{ json: d }] : [];"
       },
-      "id": "a33dad3f-6a0a-46f8-a624-5c909a8bfdf9",
+      "id": "8ac3f5a3-9bfe-4571-a78c-361177b14eed",
       "name": "Mode: Pinterest?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -637,7 +650,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nconst t = d.targets || {};\nreturn (t.ig_story === true && !!d.story_url) ? [{ json: d }] : [];"
       },
-      "id": "00931e45-4244-4e78-9851-b6fe3f0914ef",
+      "id": "ca64aa1d-bdda-465f-9c49-49507981446e",
       "name": "Mode: IG story?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -650,7 +663,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nconst t = d.targets || {};\nreturn (t.fb_story === true && !!d.story_url && d.story_type === 'video') ? [{ json: d }] : [];"
       },
-      "id": "ec8f447e-237f-4cf0-b59c-e46e680da6f0",
+      "id": "128dd0ad-80a5-4f90-89da-2e742da261c2",
       "name": "Mode: FB story video?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -663,7 +676,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nconst t = d.targets || {};\nreturn (t.fb_story === true && !!d.story_url && d.story_type === 'image') ? [{ json: d }] : [];"
       },
-      "id": "947e1ed6-1c94-444e-936b-e450005a8f37",
+      "id": "5d8b12c2-7b9a-4693-8f7d-5a4fca8b6e76",
       "name": "Mode: FB story foto?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -696,7 +709,7 @@
           ]
         }
       },
-      "id": "6898d2e1-bfcf-4a7e-9ab1-c6b1088a06d3",
+      "id": "3c76585e-bf9f-4cff-a477-4fb78b198cfe",
       "name": "IG story: buat container",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -714,7 +727,7 @@
         "amount": 60,
         "unit": "seconds"
       },
-      "id": "1f46c095-7491-4b8a-9d4a-e4b7865a3ead",
+      "id": "59075d56-e38c-43c3-a85d-90634846877d",
       "name": "IG story: tunggu proses",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -722,7 +735,7 @@
         1520,
         -500
       ],
-      "webhookId": "d60ec74b-78a6-4db9-9660-81e15ccca3fb"
+      "webhookId": "d61c0524-a9bb-45b1-8ef4-b4087a66c1cd"
     },
     {
       "parameters": {
@@ -744,7 +757,7 @@
           ]
         }
       },
-      "id": "2f2dafd5-9e97-4d9e-b332-9becabf562c2",
+      "id": "cc66b9e9-5395-4fcf-aa9d-5be153b2b06f",
       "name": "IG story: publish",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -761,7 +774,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'instagram_story', status: 'success',\n            message: 'Story terposting di Instagram (' + (d.story_type === 'video' ? 'video' : 'gambar') + ')', url: '' },\n}}];"
       },
-      "id": "d8ada65c-54e0-409d-8a42-137bd16eeeee",
+      "id": "d867633c-170c-43a0-a375-b92a75db89e7",
       "name": "IG story sukses",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -774,7 +787,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json || {};\nconst e = j.error || {};\nlet msg = e.description || e.message || JSON.stringify(j).slice(0, 300);\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'instagram_story', status: 'error',\n            message: 'Gagal posting ke Instagram Story: ' + String(msg).slice(0, 250), url: '' },\n}}];"
       },
-      "id": "3afdeed0-ab76-42b2-a703-697b6ec8c7d7",
+      "id": "72f2c7b9-a054-440e-ac74-5da33e5b4f31",
       "name": "IG story gagal",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -803,7 +816,7 @@
           ]
         }
       },
-      "id": "386b77b4-7bba-4721-9ce3-3f1b3e5b482a",
+      "id": "6957c156-902e-4d5a-8eea-376fac635047",
       "name": "FB story: mulai upload",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -835,7 +848,7 @@
           ]
         }
       },
-      "id": "5d230836-8a5e-4115-a4d0-75d387f95ea6",
+      "id": "5a071463-4ac5-4fb2-b55d-d9512bf1d61e",
       "name": "FB story: upload video",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -872,7 +885,7 @@
           ]
         }
       },
-      "id": "7e6cc7a9-2712-4ca5-936a-0b553c4cc09b",
+      "id": "1ac9c5c3-5cc0-4b7d-9754-e1cd4b7244ad",
       "name": "FB story: terbitkan video",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -909,7 +922,7 @@
           ]
         }
       },
-      "id": "961c5f93-d6cb-446d-ac1a-5eb8a4d0b952",
+      "id": "adc1f24a-1d9c-48f0-b20c-94f172f56d10",
       "name": "FB story: upload foto",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -942,7 +955,7 @@
           ]
         }
       },
-      "id": "d7f994b6-b861-4ae7-b68a-58b1f71d0ba6",
+      "id": "9d9218b0-0e4d-40ba-a585-55d751e751a2",
       "name": "FB story: terbitkan foto",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -959,7 +972,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'facebook_story', status: 'success',\n            message: 'Story terposting di Facebook Page (' + (d.story_type === 'video' ? 'video' : 'gambar') + ')', url: '' },\n}}];"
       },
-      "id": "0e5f2e11-a0de-4c88-a0f9-2d7540285fe4",
+      "id": "5ce55f23-6d20-4087-89bf-939997005095",
       "name": "FB story sukses",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -972,7 +985,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json || {};\nconst e = j.error || {};\nlet msg = e.description || e.message || JSON.stringify(j).slice(0, 300);\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'facebook_story', status: 'error',\n            message: 'Gagal posting ke Facebook Story: ' + String(msg).slice(0, 250), url: '' },\n}}];"
       },
-      "id": "0a62f880-6fbd-4be9-8763-6d5099da9ec5",
+      "id": "26b6ad4c-45cc-400e-917f-ddb511d6bae6",
       "name": "FB story gagal",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -985,7 +998,7 @@
       "parameters": {
         "jsCode": "const d = $input.first().json;\nconst c = d.config;\nif (!c.pinterest_board_id) return [];        // Pinterest dinonaktifkan\nreturn [{ json: {\n  token: c.pinterest_access_token || 'BELUM_DIHUBUNGKAN',\n  base: c.pinterest_api_base,\n  pin: {\n    board_id: c.pinterest_board_id,\n    title: d.pinterest_title,\n    description: d.pinterest_description,\n    link: d.url,\n    alt_text: d.title.slice(0, 500),\n    media_source: { source_type: 'image_url', url: d.image_url },\n  },\n}}];"
       },
-      "id": "03118c0a-072e-4815-af81-20258acfe61b",
+      "id": "d871bedb-66ca-4dcb-922c-d71fb1f2b748",
       "name": "Pinterest: siapkan pin",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1012,7 +1025,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.pin) }}"
       },
-      "id": "48d630cc-72a9-4405-9035-cec576a96bb7",
+      "id": "88098448-fea3-4d93-9875-e4ee47de9649",
       "name": "Pinterest: buat pin",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -1029,7 +1042,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json;\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'pinterest', status: 'success',\n            message: 'Pin dibuat di Pinterest', url: j.id ? 'https://www.pinterest.com/pin/' + j.id + '/' : '' },\n}}];"
       },
-      "id": "de909f50-d54b-4f0c-8e1d-cc950fdd9acf",
+      "id": "4e843568-d8e1-431f-81e4-ae0591369a20",
       "name": "Pinterest sukses",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1042,7 +1055,7 @@
       "parameters": {
         "jsCode": "const d = $('Ambil caption').first().json;\nconst j = $input.first().json || {};\nconst e = j.error || {};\nlet msg = String(e.description || e.message || JSON.stringify(j)).slice(0, 220);\nif (/401|authoriz|token/i.test(msg)) msg += ' (hubungkan ulang: buka n8n.thomm.my.id/webhook/pinterest)';\nreturn [{ json: {\n  callback_url: d.callback_url, secret: d.config.secret,\n  report: { post_id: d.post_id, platform: 'pinterest', status: 'error',\n            message: 'Gagal posting ke Pinterest: ' + msg, url: '' },\n}}];"
       },
-      "id": "0895be3a-fd07-4da0-befd-e63d44272af3",
+      "id": "180a6db3-4e3a-4899-b780-ca655cd1f282",
       "name": "Pinterest gagal",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1055,7 +1068,7 @@
       "parameters": {
         "jsCode": "const c = $input.first().json.config;\nif (!c.pinterest_refresh_token) return [];\nconst raw = c.pinterest_app_id + ':' + c.pinterest_app_secret;\nconst b64 = typeof Buffer !== 'undefined' ? Buffer.from(raw).toString('base64') : btoa(raw);\nreturn [{ json: { base: c.pinterest_api_base, basic: 'Basic ' + b64, refresh_token: c.pinterest_refresh_token } }];"
       },
-      "id": "e91de121-753a-4601-971b-fc9e7395fb9c",
+      "id": "76bfc6d0-4e59-429a-93cb-ad7a6ff91555",
       "name": "Pinterest: siapkan refresh",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1093,7 +1106,7 @@
           ]
         }
       },
-      "id": "0fb5fea4-eab8-4c6e-a85e-938ce88ea77a",
+      "id": "7390563e-bade-47cc-922a-0965dee5c488",
       "name": "Refresh token Pinterest",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -1111,7 +1124,7 @@
       "parameters": {
         "jsCode": "const store = $getWorkflowStaticData('global');\nconst j = $input.first().json;\nif (!j.access_token) return [{ json: { pinterest: 'GAGAL refresh: ' + JSON.stringify(j).slice(0, 200) } }];\nstore.pinterest_access_token = j.access_token;\nif (j.refresh_token) store.pinterest_refresh_token = j.refresh_token;   // Pinterest merotasi refresh token\nreturn [{ json: { pinterest: 'token diperbarui' } }];"
       },
-      "id": "a3be9665-d649-41b4-a8e0-dbf0d5d0108d",
+      "id": "3f4030ba-0cc5-401e-a2e0-d12bd60e1be9",
       "name": "Pinterest: simpan token refresh",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1127,7 +1140,7 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "e2091775-1e06-40e7-9beb-198f6a9d87aa",
+      "id": "90e47286-dc57-486c-9cdc-db118f62c3fe",
       "name": "Webhook Pinterest (hubungkan)",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -1135,13 +1148,13 @@
         0,
         1700
       ],
-      "webhookId": "3cfb94c9-1b8b-4a58-be43-ce09e814d121"
+      "webhookId": "db6bc769-a30a-4e57-8afc-66ff50d4a078"
     },
     {
       "parameters": {
         "jsCode": "const it = $input.first().json;\nif (it.trigger !== 'pinterest') return [];\nconst c = it.config, q = it.query || {};\nconst store = $getWorkflowStaticData('global');\nconst page = (title, body) => `<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>${title}</title><body style=\"font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.5\">\n<h2>${title}</h2>${body}</body>`;\n\nif (q.error) {\n  return [{ json: { mode: 'html', html: page('Pinterest batal dihubungkan', `<p>${String(q.error_description || q.error)}</p><p><a href=\"?\">Coba lagi</a></p>`) } }];\n}\nif (!q.code) {\n  const state = Math.random().toString(36).slice(2) + Date.now().toString(36);\n  store.pinterest_state = state;\n  const url = 'https://www.pinterest.com/oauth/?' + new URLSearchParams({\n    client_id: c.pinterest_app_id,\n    redirect_uri: c.pinterest_redirect_uri,\n    response_type: 'code',\n    scope: 'boards:read,boards:write,pins:read,pins:write,user_accounts:read',\n    state,\n  }).toString();\n  return [{ json: { mode: 'html', html: page('Hubungkan Pinterest ke GwiGwi',\n    `<p>Klik tombol di bawah, login ke akun Pinterest GwiGwi, lalu izinkan aksesnya.</p>\n     <p><a href=\"${url}\" style=\"display:inline-block;background:#e60023;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none;font-weight:600\">Hubungkan Pinterest</a></p>`) } }];\n}\nif (!store.pinterest_state || q.state !== store.pinterest_state) {\n  return [{ json: { mode: 'html', html: page('Sesi tidak valid', '<p>State tidak cocok. <a href=\"?\">Ulangi dari awal</a>.</p>') } }];\n}\nconst raw = c.pinterest_app_id + ':' + c.pinterest_app_secret;\nconst b64 = typeof Buffer !== 'undefined' ? Buffer.from(raw).toString('base64') : btoa(raw);\nreturn [{ json: { mode: 'exchange', code: q.code, base: c.pinterest_api_base, basic: 'Basic ' + b64, redirect_uri: c.pinterest_redirect_uri } }];"
       },
-      "id": "cf07d7ef-80ab-436c-8c77-095f2e501f7c",
+      "id": "1856777a-3122-4ae5-8d48-3b0a202dcd74",
       "name": "Pinterest: hubungkan / callback",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1154,7 +1167,7 @@
       "parameters": {
         "jsCode": "const j = $input.first().json;\nreturn j.mode === 'html' ? [{ json: { html: j.html } }] : [];"
       },
-      "id": "ce7a3991-6422-45bd-b615-0c5448ae7705",
+      "id": "7fb90ae5-4c41-47be-9d94-e408eda804c0",
       "name": "Mode halaman?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1167,7 +1180,7 @@
       "parameters": {
         "jsCode": "const j = $input.first().json;\nreturn j.mode === 'exchange' ? [{ json: j }] : [];"
       },
-      "id": "ff6a54a2-e1a0-489f-9a27-390272126867",
+      "id": "31da694b-f643-4113-9131-95237ed40169",
       "name": "Mode tukar code?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1209,7 +1222,7 @@
           ]
         }
       },
-      "id": "7bc82132-078e-425d-ab8d-9524bcb80af7",
+      "id": "7be6e8a0-36ad-4c42-bb64-40bb030300f3",
       "name": "Pinterest: tukar code",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -1243,7 +1256,7 @@
           ]
         }
       },
-      "id": "bf141d85-7b4b-4d5d-87e5-3cfaa860781b",
+      "id": "a52b4ea7-8cd4-4032-b1a8-c872c485ebd0",
       "name": "Pinterest: daftar board",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -1258,7 +1271,7 @@
       "parameters": {
         "jsCode": "const store = $getWorkflowStaticData('global');\nconst t = $('Pinterest: tukar code').first().json;\nstore.pinterest_access_token = t.access_token;\nstore.pinterest_refresh_token = t.refresh_token;\ndelete store.pinterest_state;\nconst boards = ($input.first().json.items || []);\nconst rows = boards.length\n  ? boards.map(b => `<tr><td style=\"padding:6px 12px;border-bottom:1px solid #eee\">${b.name}</td><td style=\"padding:6px 12px;border-bottom:1px solid #eee\"><code>${b.id}</code></td></tr>`).join('')\n  : '<tr><td colspan=\"2\">Belum ada board. Buat board dulu di Pinterest, lalu buka halaman ini lagi.</td></tr>';\nconst html = `<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Pinterest tersambung</title>\n<body style=\"font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.5\">\n<h2>✅ Pinterest tersambung</h2>\n<p>Token disimpan di n8n dan akan diperbarui otomatis tiap 7 hari.</p>\n<p>Salin <b>ID board</b> tujuan ke <code>pinterest_board_id</code> di node ⚙️ CONFIG:</p>\n<table style=\"border-collapse:collapse\">${rows}</table></body>`;\nreturn [{ json: { html } }];"
       },
-      "id": "e94b85cf-bbcc-4ebd-b52e-0a789cc4acdf",
+      "id": "28bc9061-4fc8-4e90-a4d2-83a29f63343a",
       "name": "Pinterest: simpan token",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1271,7 +1284,7 @@
       "parameters": {
         "jsCode": "const j = $input.first().json || {};\nconst msg = String((j.error && (j.error.description || j.error.message)) || JSON.stringify(j)).slice(0, 400);\nreturn [{ json: { html: `<!doctype html><meta charset=\"utf-8\"><body style=\"font-family:system-ui,sans-serif;max-width:640px;margin:40px auto\"><h2>❌ Gagal menghubungkan Pinterest</h2><p>${msg}</p><p>Cek App ID, App secret, dan Redirect URI di Pinterest Developer harus persis: <code>https://n8n.thomm.my.id/webhook/pinterest</code>.</p><p><a href=\"?\">Coba lagi</a></p></body>` } }];"
       },
-      "id": "b3289bd0-a1a5-488e-b08d-f028ac15c2ac",
+      "id": "b384f827-08c2-46f1-8fca-59f6958a62ed",
       "name": "Pinterest: gagal tukar",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1295,7 +1308,7 @@
           }
         }
       },
-      "id": "6be95329-f801-46d5-be97-39c8601cafc2",
+      "id": "98f44df3-948f-43ab-8748-aed84a48bf41",
       "name": "Balas ke browser",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -1306,12 +1319,12 @@
     },
     {
       "parameters": {
-        "content": "## GwiGwi → Instagram, Threads, Facebook & Pinterest\n1. Isi node **⚙️ CONFIG**.\n2. Klik **Publish / Activate**.\n3. Salin *Production URL* node Webhook ke WordPress → Settings → GwiGwi Social Card.\n\nToken Threads & Pinterest diperbarui otomatis tiap 7 hari (jalur bawah). Hubungkan Pinterest: buka /webhook/pinterest. Mode feed/story diatur di plugin WordPress. Token Instagram (Unified Login) & Page token Facebook tidak kedaluwarsa.",
+        "content": "## GwiGwi Auto Post v2.0.0\n1. Isi node **⚙️ CONFIG** (tidak ditimpa saat update otomatis).\n2. Klik **Publish / Activate**.\n3. Salin *Production URL* node Webhook ke WordPress → Settings → GwiGwi Social Card.\n\nToken Threads & Pinterest diperbarui otomatis tiap 7 hari (jalur bawah). Hubungkan Pinterest: buka /webhook/pinterest. Mode feed/story diatur di plugin WordPress. Token Instagram (Unified Login) & Page token Facebook tidak kedaluwarsa.",
         "height": 220,
         "width": 380,
         "color": 4
       },
-      "id": "089a4be9-a02d-47ff-838b-202e471f98aa",
+      "id": "5d5db0ac-b394-475d-bcfa-cd7c3651d72c",
       "name": "Catatan",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -1322,6 +1335,17 @@
     }
   ],
   "connections": {
+    "⚙️ CONFIG": {
+      "main": [
+        [
+          {
+            "node": "Siapkan config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Webhook WordPress": {
       "main": [
         [
@@ -1344,7 +1368,7 @@
         ]
       ]
     },
-    "⚙️ CONFIG": {
+    "Siapkan config": {
       "main": [
         [
           {

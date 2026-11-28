@@ -79,6 +79,8 @@ Anda harus Admin (atau punya akses penuh) di Facebook Page GwiGwi.
 
 ## 5. Import workflow ke n8n
 
+> Workflow versi **2.0.0** ke atas: semua token cukup diisi di node **⚙️ CONFIG**. Node ini tidak pernah ditimpa saat workflow diperbarui otomatis (lihat bagian 10).
+
 1. Buka `n8n.thomm.my.id` → **Create Workflow** → menu **⋯ → Import from File**, lalu pilih `gwigwi-n8n-workflow.json`.
 2. Buka node **⚙️ CONFIG** dan isi:
    | Kolom | Isi |
@@ -166,6 +168,33 @@ Setelah itu semuanya otomatis: setiap artikel baru terbit, ±20 detik kemudian l
 - Aktifkan **Enable auto-updates** di baris plugin supaya versi baru terpasang sendiri.
 - Ingin cek saat itu juga: klik **Cek update sekarang** di bawah nama plugin (halaman Plugins).
 - Repo dijadikan private? Isi **Token GitHub** (fine-grained, akses *Contents: Read* ke repo ini) di Settings → GwiGwi Social Card → Update plugin.
+
+---
+
+## 10. Update workflow n8n otomatis (GwiGwi — Updater)
+
+Workflow **GwiGwi — Updater** mengecek GitHub setiap hari jam 04.17, lalu memperbarui workflow utama kalau ada versi baru.
+
+**Yang dipertahankan saat update:** isi node **⚙️ CONFIG** (token & secret), token hasil refresh (Threads, Pinterest), dan URL webhook. **Yang diperbarui:** semua node lain, termasuk pengaturan bawaan di node *Siapkan config*. Versi lama otomatis disimpan sebagai workflow **backup (nonaktif)**.
+
+### Pemasangan (sekali saja)
+1. **Workflow utama v2.0.0:** kalau workflow Anda masih versi lama (CONFIG berisi semua pengaturan), impor `gwigwi-n8n-workflow.json` terbaru, isi **⚙️ CONFIG**, **Publish**, lalu hapus atau nonaktifkan workflow lama. Ini impor manual yang terakhir.
+2. **Buat API key n8n:** n8n → **Settings → n8n API → Create an API key**, lalu salin key-nya.
+3. **Catat ID workflow utama:** buka workflow utama dan lihat URL-nya, misalnya `n8n.thomm.my.id/workflow/AbCdEf123`. ID-nya `AbCdEf123`.
+4. **Impor `gwigwi-n8n-updater.json`**, buka node **⚙️ UPDATER CONFIG**, isi `n8n_api_key` dan `workflow_id`, lalu **Save**.
+5. **Publish/Activate** workflow Updater.
+6. **Uji:** di Updater, klik node **Update sekarang (manual)** → **Execute workflow**. Hasilnya harus "✅ Sudah versi terbaru (2.0.0)".
+
+### Sehari-hari
+- Tidak ada yang perlu dilakukan. Saat saya merilis versi baru, Updater memasangnya dalam ≤24 jam.
+- Mau langsung: buka Updater → **Update sekarang (manual)** → Execute.
+- Hasil setiap pengecekan terlihat di **Executions** milik Updater (node terakhir berisi teks ✅/❌).
+
+### Kalau update bermasalah
+- Buka daftar workflow, cari **"… — backup vX.Y.Z (tanggal)"**. Nonaktifkan workflow utama, lalu **Publish** backup tersebut. Atau kabari saya untuk perbaikan cepat.
+- "Node ⚙️ CONFIG versi lama": workflow utama belum versi 2.0.0. Lakukan langkah pemasangan nomor 1.
+- Error 401 dari n8n API: API key salah atau sudah dihapus.
+- Gagal di langkah "Publish ulang": buka workflow utama lalu klik **Publish** manual.
 
 ---
 
