@@ -255,7 +255,7 @@ class GWSC_Admin {
 							<option value="cover" <?php selected( $s['fit_mode'], 'cover' ); ?>>Selalu penuhi kanvas (foto dipotong)</option>
 						</select>
 						Toleransi <input type="number" step="0.01" min="0" max="1" class="small-text" name="<?php echo esc_attr( $o ); ?>[ratio_tolerance]" value="<?php echo esc_attr( $s['ratio_tolerance'] ); ?>">
-						<p class="description">Otomatis: foto yang rasionya mendekati 4:5 (selisih ≤ toleransi, 0.12 = 12%) dipakai penuh. Foto landscape/kotak dipasang utuh dengan latar blur.</p>
+						<p class="description">Otomatis: foto yang rasionya hampir pas (selisih ≤ toleransi, 0.03 = 3%) dipakai penuh. Foto portrait/kotak tampil utuh selebar/setinggi kanvas dengan latar blur (tidak dipotong). Foto landscape dipasang utuh di area foto di bawah. Berlaku untuk feed dan story.</p>
 						<p>Area foto utuh: dari Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[zone_top]" value="<?php echo esc_attr( $s['zone_top'] ); ?>"> sampai Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[zone_bottom]" value="<?php echo esc_attr( $s['zone_bottom'] ); ?>"> px</p>
 					</td></tr>
 					<tr><th>Teks di gambar</th><td>

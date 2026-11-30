@@ -52,8 +52,11 @@ class GWSC_Renderer {
 			if ( 'auto' === $mode ) {
 				$ratio  = imagesx( $src ) / imagesy( $src );
 				$target = self::W / self::H; // 0.8
-				$tol    = isset( $o['ratio_tolerance'] ) ? (float) $o['ratio_tolerance'] : 0.12;
-				$mode   = abs( $ratio - $target ) / $target <= $tol ? 'cover' : 'blur';
+				$mode   = self::auto_mode( $ratio, $target, $o );
+			}
+			if ( 'full' === $mode ) {
+				$o['_full'] = true;
+				$mode       = 'blur';
 			}
 			if ( 'blur' === $mode ) {
 				self::fit_blur( $canvas, $src, $o );
@@ -82,6 +85,21 @@ class GWSC_Renderer {
 		self::draw_text( $canvas, $font, $text, $o );
 
 		return $canvas;
+	}
+
+	/**
+	 * Mode otomatis: rasio hampir pas → penuh (cover); portrait/kotak → foto utuh
+	 * selebar/setinggi kanvas + latar blur (full); landscape → utuh di area foto (blur).
+	 */
+	public static function auto_mode( $ratio, $target, array $o ) {
+		$tol = isset( $o['ratio_tolerance'] ) ? (float) $o['ratio_tolerance'] : 0.03;
+		if ( abs( $tol - 0.12 ) < 0.0001 ) {
+			$tol = 0.03; // default lama (v1.2–1.9) → default baru.
+		}
+		if ( abs( $ratio - $target ) / $target <= $tol ) {
+			return 'cover';
+		}
+		return $ratio <= 1.001 ? 'full' : 'blur';
 	}
 
 	public static function load( $path ) {
@@ -143,14 +161,20 @@ class GWSC_Renderer {
 		imagefilter( $canvas, IMG_FILTER_BRIGHTNESS, -25 );
 
 		// 2) Foto utuh di area foto (antara logo dan label), tanpa crop.
-		$top    = isset( $o['zone_top'] ) ? (int) $o['zone_top'] : 200;
-		$bottom = isset( $o['zone_bottom'] ) ? (int) $o['zone_bottom'] : 828;
+		$full   = ! empty( $o['_full'] );
+		$top    = $full ? 0 : ( isset( $o['zone_top'] ) ? (int) $o['zone_top'] : 200 );
+		$bottom = $full ? self::H : ( isset( $o['zone_bottom'] ) ? (int) $o['zone_bottom'] : 828 );
 		$zone_h = max( 100, $bottom - $top );
 		$s      = min( self::W / $sw, $zone_h / $sh );
 		$dw     = (int) round( $sw * $s );
 		$dh     = (int) round( $sh * $s );
 		$dx     = (int) round( ( self::W - $dw ) / 2 );
 		$dy     = (int) round( $top + ( $zone_h - $dh ) / 2 );
+		if ( $full ) {
+			// Foto lebih lebar dari 4:5: taruh di atas, tengah ruang di atas teks.
+			$text_y = isset( $o['text_y'] ) ? (int) $o['text_y'] : 948;
+			$dy     = (int) max( 0, round( ( $text_y - 40 - $dh ) / 2 ) );
+		}
 
 		// Bayangan halus agar foto terpisah dari latar.
 		$shadow = imagecolorallocatealpha( $canvas, 0, 0, 0, 90 );

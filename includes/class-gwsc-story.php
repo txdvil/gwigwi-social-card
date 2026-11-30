@@ -40,8 +40,15 @@ class GWSC_Story {
 		$mode = isset( $o['fit_mode'] ) ? $o['fit_mode'] : 'auto';
 		if ( 'auto' === $mode ) {
 			$target = self::W / self::H;
-			$tol    = isset( $o['ratio_tolerance'] ) ? (float) $o['ratio_tolerance'] : 0.12;
-			$mode   = abs( $sw / $sh - $target ) / $target <= $tol ? 'cover' : 'blur';
+			$mode   = GWSC_Renderer::auto_mode( $sw / $sh, $target, $o );
+		}
+		if ( 'full' === $mode ) {
+			// Portrait/kotak: utuh selebar/setinggi layar, sisa ruang latar blur.
+			$s = min( self::W / $sw, self::H / $sh );
+			$w = (int) round( $sw * $s );
+			$h = (int) round( $sh * $s );
+			$y = $h >= self::H ? 0 : (int) max( 0, round( ( (int) $o['story_title_y'] - 40 - $h ) / 2 ) );
+			return array( 'mode' => 'blur', 'x' => (int) round( ( self::W - $w ) / 2 ), 'y' => $y, 'w' => $w, 'h' => $h );
 		}
 		if ( 'cover' === $mode ) {
 			return array( 'mode' => 'cover', 'x' => 0, 'y' => 0, 'w' => self::W, 'h' => self::H );

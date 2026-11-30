@@ -1,5 +1,10 @@
 # Changelog — GwiGwi Social Card
 
+## 1.10.0 — 2026-11-30
+- Foto portrait/kotak (1:1, 3:4, 2:3, 9:16; 4:5 di story) tidak lagi dipotong atau dikecilkan: tampil utuh selebar/setinggi kanvas dengan latar blur
+- Mode penuh (crop) hanya untuk foto yang rasionya hampir pas (toleransi default 3%, sebelumnya 12%)
+- Berlaku untuk gambar feed dan story; foto landscape tidak berubah
+
 ## 1.9.2 — 2026-11-28
 - Kolom token GitHub tidak lagi terisi otomatis oleh browser (password diabaikan)
 - Token ditolak (401) → cek update otomatis dicoba tanpa token

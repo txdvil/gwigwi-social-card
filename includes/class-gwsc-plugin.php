@@ -39,7 +39,7 @@ class GWSC_Plugin {
 			'text_source'   => 'title',
 			'jpeg_quality'  => 90,
 			'fit_mode'        => 'auto',
-			'ratio_tolerance' => 0.12,
+			'ratio_tolerance' => 0.03,
 			'zone_top'        => 200,
 			'zone_bottom'     => 828,
 			'delay'         => 20,
