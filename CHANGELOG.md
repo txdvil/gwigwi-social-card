@@ -1,5 +1,12 @@
 # Changelog — GwiGwi Social Card
 
+## 1.11.0 — 2026-11-30 (workflow n8n 2.1.0)
+- **Carousel listicle**: artikel dengan subjudul H2/H3 bernomor diposting sebagai carousel (sampul + 1 slide per poin) ke Instagram, Threads, Facebook Page (beberapa foto) dan Pinterest (carousel pin maks 5 kartu)
+- Slide poin memakai template baru `overlay-slide.png`: foto dari gambar pertama di bawah subjudul, judul artikel dalam kotak merah, judul poin rata bawah
+- Sampul khusus Pinterest dengan tombol "Baca di gwigwi.com"
+- Pengaturan "Carousel listicle", pilihan per artikel (otomatis/selalu/jangan) dan tombol Preview carousel
+- Caption Claude mengajak pembaca swipe bila postingan berupa carousel
+
 ## 1.10.0 — 2026-11-30
 - Foto portrait/kotak (1:1, 3:4, 2:3, 9:16; 4:5 di story) tidak lagi dipotong atau dikecilkan: tampil utuh selebar/setinggi kanvas dengan latar blur
 - Mode penuh (crop) hanya untuk foto yang rasionya hampir pas (toleransi default 3%, sebelumnya 12%)

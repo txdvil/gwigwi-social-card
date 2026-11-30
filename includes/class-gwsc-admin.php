@@ -16,6 +16,7 @@ class GWSC_Admin {
 		add_action( 'save_post', array( __CLASS__, 'save_meta' ), 10, 2 );
 		add_action( 'admin_post_gwsc_preview', array( __CLASS__, 'preview' ) );
 		add_action( 'admin_post_gwsc_preview_story', array( __CLASS__, 'preview_story' ) );
+		add_action( 'admin_post_gwsc_preview_carousel', array( __CLASS__, 'preview_carousel' ) );
 		add_action( 'admin_post_gwsc_story_now', array( __CLASS__, 'story_now' ) );
 		add_action( 'admin_post_gwsc_queue_clear', array( __CLASS__, 'queue_clear' ) );
 		add_action( 'admin_post_gwsc_resend', array( __CLASS__, 'resend' ) );
@@ -61,6 +62,17 @@ class GWSC_Admin {
 		$out['targets'] = array();
 		foreach ( array_keys( $d['targets'] ) as $k ) {
 			$out['targets'][ $k ] = empty( $in['targets'][ $k ] ) ? 0 : 1;
+		}
+		foreach ( array( 'carousel', 'pin_carousel', 'pin_cta' ) as $k ) {
+			$out[ $k ] = empty( $in[ $k ] ) ? 0 : 1;
+		}
+		$out['carousel_min']     = max( 2, min( 10, absint( $in['carousel_min'] ?? $d['carousel_min'] ) ) );
+		$out['carousel_max']     = max( 2, min( 10, absint( $in['carousel_max'] ?? $d['carousel_max'] ) ) );
+		$out['slide_overlay_id'] = absint( $in['slide_overlay_id'] ?? 0 );
+		$out['pin_cta_text']     = sanitize_text_field( $in['pin_cta_text'] ?? '' );
+		$out['cta_box']          = preg_match( '/^\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+\s*$/', (string) ( $in['cta_box'] ?? '' ) ) ? preg_replace( '/\s+/', '', $in['cta_box'] ) : $d['cta_box'];
+		foreach ( array( 'slide_text_bottom', 'slide_zone_top', 'kicker_size' ) as $k ) {
+			$out[ $k ] = isset( $in[ $k ] ) && is_numeric( $in[ $k ] ) ? (int) $in[ $k ] : $d[ $k ];
 		}
 		$out['story_summary']  = empty( $in['story_summary'] ) ? 0 : 1;
 		$out['story_schedule'] = empty( $in['story_schedule'] ) ? 0 : 1;
@@ -164,6 +176,32 @@ class GWSC_Admin {
 					<?php endforeach; ?>
 				</table>
 				<p class="description">Pinterest tetap butuh <code>pinterest_board_id</code> di n8n. Story tidak bisa diberi link (batasan API), jadi CTA ada di gambar.</p>
+
+				<h2>Carousel listicle</h2>
+				<table class="form-table" role="presentation">
+					<tr><th>Carousel otomatis</th><td>
+						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[carousel]" value="1" <?php checked( $s['carousel'] ); ?>> Artikel listicle diposting sebagai <strong>carousel</strong> (sampul + 1 slide per poin)</label>
+						<p class="description">Listicle dikenali dari subjudul H2/H3 bernomor ("1. …", "2. …") minimal
+						<input type="number" min="2" max="10" class="small-text" name="<?php echo esc_attr( $o ); ?>[carousel_min]" value="<?php echo esc_attr( $s['carousel_min'] ); ?>"> poin.
+						Foto tiap slide = gambar pertama di bawah subjudul (kalau tidak ada: featured image). Per artikel bisa dipaksa/dimatikan di kotak Social Card.</p>
+						<p>Maksimal <input type="number" min="2" max="10" class="small-text" name="<?php echo esc_attr( $o ); ?>[carousel_max]" value="<?php echo esc_attr( $s['carousel_max'] ); ?>"> slide termasuk sampul (Instagram maks 10).</p>
+					</td></tr>
+					<tr><th>Overlay slide poin</th><td>
+						<?php $slov = $s['slide_overlay_id'] ? wp_get_attachment_url( $s['slide_overlay_id'] ) : GWSC_URL . 'assets/overlay-slide.png'; ?>
+						<img id="gwsc-slov-img" src="<?php echo esc_url( $slov ); ?>" style="width:160px;height:200px;object-fit:cover;background:#ccc;border:1px solid #ddd;display:block;margin-bottom:6px">
+						<input type="hidden" id="gwsc-slov" name="<?php echo esc_attr( $o ); ?>[slide_overlay_id]" value="<?php echo esc_attr( $s['slide_overlay_id'] ); ?>">
+						<button type="button" class="button" id="gwsc-slov-pick">Ganti overlay slide…</button>
+						<button type="button" class="button-link" id="gwsc-slov-reset">Pakai bawaan</button>
+						<p class="description">PNG transparan 1080×1350. Judul poin rata bawah (baris terakhir di Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[slide_text_bottom]" value="<?php echo esc_attr( $s['slide_text_bottom'] ); ?>">),
+						judul artikel di atasnya dalam kotak merah (ukuran <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[kicker_size]" value="<?php echo esc_attr( $s['kicker_size'] ); ?>">, maks 2 baris), foto mulai Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[slide_zone_top]" value="<?php echo esc_attr( $s['slide_zone_top'] ); ?>">.</p>
+					</td></tr>
+					<tr><th>Pinterest</th><td>
+						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[pin_carousel]" value="1" <?php checked( $s['pin_carousel'] ); ?>> Listicle jadi carousel pin (maks 5 kartu: sampul + 4 poin pertama)</label><br>
+						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[pin_cta]" value="1" <?php checked( $s['pin_cta'] ); ?>> Ganti tombol sampul untuk Pinterest menjadi</label>
+						<input type="text" class="regular-text" name="<?php echo esc_attr( $o ); ?>[pin_cta_text]" value="<?php echo esc_attr( $s['pin_cta_text'] ); ?>" placeholder="<?php echo esc_attr( GWSC_Plugin::pin_cta_text() ); ?>">
+						<p class="description">Di Pinterest link bisa diklik, jadi "Full story in the bio" diganti. Posisi tombol di overlay (x1,y1,x2,y2): <input type="text" class="code" style="width:150px" name="<?php echo esc_attr( $o ); ?>[cta_box]" value="<?php echo esc_attr( $s['cta_box'] ); ?>"></p>
+					</td></tr>
+				</table>
 
 				<h2>Story (1080×1920)</h2>
 				<?php $ff = GWSC_Story::ffmpeg_path( (string) $s['ffmpeg_path'] ); ?>
@@ -321,6 +359,17 @@ class GWSC_Admin {
 				});
 				sframe.open();
 			});
+			var slframe;
+			$('#gwsc-slov-pick').on('click', function(e){
+				e.preventDefault();
+				slframe = slframe || wp.media({ title: 'Pilih overlay slide PNG', library: { type: 'image/png' }, multiple: false });
+				slframe.off('select').on('select', function(){
+					var a = slframe.state().get('selection').first().toJSON();
+					$('#gwsc-slov').val(a.id); $('#gwsc-slov-img').attr('src', a.url);
+				});
+				slframe.open();
+			});
+			$('#gwsc-slov-reset').on('click', function(){ $('#gwsc-slov').val(0); $('#gwsc-slov-img').attr('src', '<?php echo esc_js( GWSC_URL . 'assets/overlay-slide.png' ); ?>'); });
 			$('#gwsc-sov-reset').on('click', function(){ $('#gwsc-sov').val(0); $('#gwsc-sov-img').attr('src', '<?php echo esc_js( GWSC_URL . 'assets/overlay-story.png' ); ?>'); });
 			$('#gwsc-ov-reset').on('click', function(){ $('#gwsc-ov').val(0); $('#gwsc-ov-img').attr('src', '<?php echo esc_js( GWSC_URL . 'assets/overlay.png' ); ?>'); });
 		});
@@ -349,10 +398,27 @@ class GWSC_Admin {
 		<p><label for="gwsc-text"><strong>Teks di gambar</strong> (opsional)</label>
 		<textarea id="gwsc-text" name="gwsc_card_text" rows="3" style="width:100%" placeholder="Kosong = pakai <?php echo 'excerpt' === GWSC_Plugin::get( 'text_source' ) ? 'ringkasan' : 'judul'; ?>"><?php echo esc_textarea( $text ); ?></textarea></p>
 		<p><label><input type="checkbox" name="gwsc_skip" value="1" <?php checked( $skip ); ?>> Jangan posting otomatis</label></p>
+		<?php $cm = GWSC_Carousel::mode( $post->ID ); ?>
+		<p><label for="gwsc-cm"><strong>Carousel</strong></label>
+			<select id="gwsc-cm" name="gwsc_carousel_mode" style="width:100%">
+				<option value="" <?php selected( $cm, '' ); ?>>Otomatis (listicle → carousel)</option>
+				<option value="on" <?php selected( $cm, 'on' ); ?>>Selalu carousel</option>
+				<option value="off" <?php selected( $cm, 'off' ); ?>>Gambar tunggal saja</option>
+			</select>
+			<?php
+			if ( 'publish' === $post->post_status || 'future' === $post->post_status || 'draft' === $post->post_status ) {
+				$ci = GWSC_Carousel::items_for( $post );
+				echo '<span class="description">' . ( $ci ? '📚 Terdeteksi ' . count( $ci ) . ' poin listicle.' : 'Bukan listicle (gambar tunggal).' ) . '</span>';
+			}
+			?>
+		</p>
 
 		<?php if ( 'publish' === $post->post_status && has_post_thumbnail( $post ) ) : ?>
 			<p>
 				<a class="button" target="_blank" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview&post_id=' . $post->ID ), 'gwsc_preview_' . $post->ID ) ); ?>">Preview</a>
+				<?php if ( GWSC_Carousel::items_for( $post ) ) : ?>
+					<a class="button" target="_blank" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview_carousel&post_id=' . $post->ID ), 'gwsc_preview_carousel_' . $post->ID ) ); ?>">Preview carousel</a>
+				<?php endif; ?>
 				<?php if ( GWSC_Plugin::story_enabled() ) : ?>
 					<a class="button" target="_blank" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview_story&post_id=' . $post->ID ), 'gwsc_preview_story_' . $post->ID ) ); ?>">Preview story</a>
 					<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_story_now&post_id=' . $post->ID ), 'gwsc_story_now_' . $post->ID ) ); ?>" onclick="return confirm('Kirim story artikel ini sekarang (tanpa menunggu antrean)?');">Kirim story sekarang</a>
@@ -411,6 +477,12 @@ class GWSC_Admin {
 		} else {
 			update_post_meta( $post_id, '_gwsc_card_text', $text );
 		}
+		$cm = isset( $_POST['gwsc_carousel_mode'] ) ? sanitize_key( wp_unslash( $_POST['gwsc_carousel_mode'] ) ) : '';
+		if ( in_array( $cm, array( 'on', 'off' ), true ) ) {
+			update_post_meta( $post_id, '_gwsc_carousel_mode', $cm );
+		} else {
+			delete_post_meta( $post_id, '_gwsc_carousel_mode' );
+		}
 		if ( ! empty( $_POST['gwsc_skip'] ) ) {
 			update_post_meta( $post_id, '_gwsc_skip', 1 );
 		} else {
@@ -459,6 +531,32 @@ class GWSC_Admin {
 			wp_die( esc_html( $story->get_error_message() ) );
 		}
 		wp_redirect( add_query_arg( 'v', time(), $story['url'] ) ); // phpcs:ignore
+		exit;
+	}
+
+	public static function preview_carousel() {
+		$post_id = isset( $_GET['post_id'] ) ? absint( $_GET['post_id'] ) : 0;
+		check_admin_referer( 'gwsc_preview_carousel_' . $post_id );
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_die( 'Tidak diizinkan.' );
+		}
+		$slides = GWSC_Carousel::build( $post_id, true );
+		if ( is_wp_error( $slides ) ) {
+			wp_die( esc_html( $slides->get_error_message() ) );
+		}
+		if ( ! $slides ) {
+			wp_die( 'Artikel ini tidak terdeteksi sebagai listicle (subjudul bernomor kurang dari ' . (int) GWSC_Plugin::get( 'carousel_min' ) . ').' );
+		}
+		$cover = wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview&post_id=' . $post_id ), 'gwsc_preview_' . $post_id );
+		nocache_headers();
+		echo '<!doctype html><meta charset="utf-8"><title>Preview carousel</title><body style="margin:0;padding:24px;background:#f0f0f1;font-family:system-ui,sans-serif">';
+		echo '<h2 style="margin-top:0">Preview carousel — ' . esc_html( get_the_title( $post_id ) ) . '</h2>';
+		echo '<p>Slide 1 (sampul) + ' . count( $slides ) . ' slide poin. Pinterest memakai sampul + 4 poin pertama.</p><div style="display:flex;flex-wrap:wrap;gap:16px">';
+		echo '<figure style="margin:0;width:270px"><img src="' . esc_url( $cover ) . '" style="width:100%;display:block"><figcaption>1. Sampul</figcaption></figure>';
+		foreach ( $slides as $i => $sl ) {
+			echo '<figure style="margin:0;width:270px"><img src="' . esc_url( add_query_arg( 'v', time(), $sl['url'] ) ) . '" style="width:100%;display:block"><figcaption>' . (int) ( $i + 2 ) . '. ' . esc_html( $sl['title'] ) . '</figcaption></figure>';
+		}
+		echo '</div></body>';
 		exit;
 	}
 

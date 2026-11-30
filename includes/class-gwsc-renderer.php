@@ -42,6 +42,15 @@ class GWSC_Renderer {
 			throw new RuntimeException( 'File font tidak ditemukan: ' . basename( $font ) );
 		}
 
+		$canvas = self::base_canvas( $photo, $o );
+		self::apply_overlay( $canvas, $overlay, isset( $o['cta'] ) ? $o['cta'] : null );
+		self::draw_text( $canvas, $font, $text, $o );
+
+		return $canvas;
+	}
+
+	/** Kanvas + foto (penuh / utuh + blur sesuai mode). */
+	private static function base_canvas( $photo, array $o ) {
 		$canvas = imagecreatetruecolor( self::W, self::H );
 		imagealphablending( $canvas, true );
 		imagefill( $canvas, 0, 0, imagecolorallocate( $canvas, 18, 18, 18 ) );
@@ -65,10 +74,20 @@ class GWSC_Renderer {
 			}
 			imagedestroy( $src );
 		}
+		return $canvas;
+	}
 
+	/**
+	 * Tempel overlay PNG. $cta (opsional): ganti teks tombol merah di overlay,
+	 * array( 'text' => ..., 'box' => array( x1, y1, x2, y2 ), 'font' => path TTF, 'size' => pt ).
+	 */
+	private static function apply_overlay( $canvas, $overlay, $cta = null ) {
 		$ov = @imagecreatefrompng( $overlay );
 		if ( ! $ov ) {
 			throw new RuntimeException( 'Overlay PNG tidak bisa dibaca.' );
+		}
+		if ( ! imageistruecolor( $ov ) ) {
+			imagepalettetotruecolor( $ov );
 		}
 		if ( imagesx( $ov ) !== self::W || imagesy( $ov ) !== self::H ) {
 			$scaled = imagecreatetruecolor( self::W, self::H );
@@ -79,12 +98,141 @@ class GWSC_Renderer {
 			imagedestroy( $ov );
 			$ov = $scaled;
 		}
+		if ( $cta && ! empty( $cta['text'] ) && ! empty( $cta['box'] ) ) {
+			self::replace_cta( $ov, $cta );
+		}
 		imagecopy( $canvas, $ov, 0, 0, 0, 0, self::W, self::H );
 		imagedestroy( $ov );
+	}
 
-		self::draw_text( $canvas, $font, $text, $o );
+	/** Hapus tombol lama di overlay lalu gambar tombol pil merah baru dengan teks lain. */
+	private static function replace_cta( $ov, array $cta ) {
+		list( $x1, $y1, $x2, $y2 ) = array_map( 'intval', $cta['box'] );
+		$font = $cta['font'];
+		$size = isset( $cta['size'] ) ? (float) $cta['size'] : 18;
+		if ( ! is_readable( $font ) ) {
+			return;
+		}
+		// Warna ujung kiri & kanan tombol lama (gradasi).
+		$mid = (int) ( ( $y1 + $y2 ) / 2 );
+		$cl  = imagecolorsforindex( $ov, imagecolorat( $ov, $x1 + 10, $mid ) );
+		$cr  = imagecolorsforindex( $ov, imagecolorat( $ov, $x2 - 10, $mid ) );
 
+		// 1) Hapus tombol: isi dengan warna latar overlay di baris yang sama (sebelah kanan tombol).
+		imagealphablending( $ov, false );
+		$sx = min( self::W - 1, $x2 + 30 );
+		for ( $y = $y1 - 2; $y <= $y2 + 2; $y++ ) {
+			$c   = imagecolorsforindex( $ov, imagecolorat( $ov, $sx, $y ) );
+			$col = imagecolorallocatealpha( $ov, $c['red'], $c['green'], $c['blue'], $c['alpha'] );
+			imageline( $ov, $x1 - 2, $y, $x2 + 2, $y, $col );
+		}
+
+		// 2) Tombol baru (digambar 4x lalu diperkecil supaya tepinya halus).
+		$h     = $y2 - $y1;
+		$pad   = (int) round( $h * 0.6 );
+		$b     = imagettfbbox( $size, 0, $font, $cta['text'] );
+		$tw    = $b[2] - $b[0];
+		$w     = min( self::W - $x1 - 20, $tw + 2 * $pad );
+		$k     = 4;
+		$tmp   = imagecreatetruecolor( $w * $k, $h * $k );
+		imagealphablending( $tmp, false );
+		imagesavealpha( $tmp, true );
+		imagefill( $tmp, 0, 0, imagecolorallocatealpha( $tmp, 0, 0, 0, 127 ) );
+		$r = $h * $k / 2;
+		for ( $x = 0; $x < $w * $k; $x++ ) {
+			$t   = $x / max( 1, $w * $k - 1 );
+			$col = imagecolorallocatealpha( $tmp,
+				(int) round( $cl['red'] + ( $cr['red'] - $cl['red'] ) * $t ),
+				(int) round( $cl['green'] + ( $cr['green'] - $cl['green'] ) * $t ),
+				(int) round( $cl['blue'] + ( $cr['blue'] - $cl['blue'] ) * $t ), 0 );
+			$dx  = 0;
+			if ( $x < $r ) {
+				$dx = $r - $x;
+			} elseif ( $x > $w * $k - $r ) {
+				$dx = $x - ( $w * $k - $r );
+			}
+			$half = $dx > 0 ? sqrt( max( 0, $r * $r - $dx * $dx ) ) : $r;
+			imageline( $tmp, $x, (int) round( $r - $half ), $x, (int) round( $r + $half ) - 1, $col );
+		}
+		imagealphablending( $ov, true );
+		imagecopyresampled( $ov, $tmp, $x1, $y1, 0, 0, $w, $h, $w * $k, $h * $k );
+		imagedestroy( $tmp );
+
+		// 3) Teks putih di tengah tombol.
+		$cap   = imagettfbbox( $size, 0, $font, 'H' );
+		$caph  = abs( $cap[7] - $cap[1] );
+		$white = imagecolorallocatealpha( $ov, 255, 255, 255, 0 );
+		imagettftext( $ov, $size, 0, (int) round( $x1 + ( $w - $tw ) / 2 - $b[0] ), (int) round( $y1 + ( $h + $caph ) / 2 ), $white, $font, $cta['text'] );
+		imagesavealpha( $ov, true );
+	}
+
+	/**
+	 * Slide poin listicle: foto, overlay slide, judul artikel kecil (kotak merah) + judul poin,
+	 * teks rata bawah di atas footer.
+	 *
+	 * Opsi tambahan: slide_text_bottom (baseline baris terakhir judul poin), kicker_size,
+	 * kicker_lines, kicker_bg, kicker_color, slide_zone_top.
+	 */
+	public static function render_slide( $photo, $overlay, $font, $font_kicker, $title, $kicker, array $o ) {
+		$issues = self::check();
+		if ( $issues ) {
+			throw new RuntimeException( implode( ' ', $issues ) );
+		}
+		$o['line_height'] = isset( $o['slide_line_height'] ) ? (float) $o['slide_line_height'] : 1.09;
+
+		// 1) Tata letak teks dihitung dulu (rata bawah), supaya area foto tidak tertutup.
+		list( $lines, $size ) = self::fit_lines( $font, $title, $o );
+		$px      = $size * 96 / 72;
+		$line_h  = $px * $o['line_height'];
+		$cap     = self::cap( $font, $size );
+		$bottom  = isset( $o['slide_text_bottom'] ) ? (int) $o['slide_text_bottom'] : 1197;
+		$text_y  = $bottom - ( count( $lines ) - 1 ) * $line_h - $cap; // atas huruf kapital baris pertama
+		$top     = $text_y;
+
+		$k_lines = array();
+		$ks      = isset( $o['kicker_size'] ) ? (float) $o['kicker_size'] : 28;
+		$k_pitch = $ks * 96 / 72 * 1.18 + 8;
+		$k_cap   = 0;
+		$k_base  = $text_y - 34;
+		$kicker  = trim( preg_replace( '/\s+/u', ' ', (string) $kicker ) );
+		if ( '' !== $kicker && is_readable( $font_kicker ) ) {
+			$k_max   = isset( $o['kicker_lines'] ) ? max( 1, (int) $o['kicker_lines'] ) : 2;
+			$k_lines = self::clamp_lines( $font_kicker, $ks, self::wrap( $font_kicker, $ks, $kicker, (int) $o['max_width'] ), $k_max, (int) $o['max_width'] );
+			$k_cap   = self::cap( $font_kicker, $ks );
+			$top     = $k_base - ( count( $k_lines ) - 1 ) * $k_pitch - $k_cap - 14;
+		}
+
+		// 2) Foto di area antara logo dan blok teks.
+		$o['zone_top']    = isset( $o['slide_zone_top'] ) ? (int) $o['slide_zone_top'] : 290;
+		$o['zone_bottom'] = max( $o['zone_top'] + 200, (int) round( $top - 36 ) );
+		$o['text_y']      = (int) round( $top ); // untuk posisi foto mode "full"
+		$canvas           = self::base_canvas( $photo, $o );
+		self::apply_overlay( $canvas, $overlay );
+
+		// 3) Judul artikel kecil: kotak merah per baris, teks putih.
+		if ( $k_lines ) {
+			list( $br, $bg, $bb ) = self::hex( isset( $o['kicker_bg'] ) ? $o['kicker_bg'] : '#d50011' );
+			list( $tr, $tg, $tb ) = self::hex( isset( $o['kicker_color'] ) ? $o['kicker_color'] : '#ffffff' );
+			$box = imagecolorallocate( $canvas, $br, $bg, $bb );
+			$col = imagecolorallocate( $canvas, $tr, $tg, $tb );
+			$x   = (int) $o['text_x'];
+			$n   = count( $k_lines );
+			foreach ( $k_lines as $i => $line ) {
+				$y = (int) round( $k_base - ( $n - 1 - $i ) * $k_pitch );
+				$w = self::width( $font_kicker, $ks, $line );
+				imagefilledrectangle( $canvas, $x - 14, $y - $k_cap - 14, $x + $w + 14, $y + 14, $box );
+				imagettftext( $canvas, $ks, 0, $x, $y, $col, $font_kicker, $line );
+			}
+		}
+
+		// 4) Judul poin.
+		self::draw_lines( $canvas, $font, $size, $lines, (int) $o['text_x'], $text_y + $cap, $line_h, $o['text_color'] );
 		return $canvas;
+	}
+
+	private static function cap( $font, $size ) {
+		$b = imagettfbbox( $size, 0, $font, 'H' );
+		return abs( $b[7] - $b[1] );
 	}
 
 	/**
@@ -208,15 +356,16 @@ class GWSC_Renderer {
 		return $lines;
 	}
 
-	private static function draw_text( $canvas, $font, $text, array $o ) {
-		$text = trim( preg_replace( '/\s+/u', ' ', (string) $text ) );
-		if ( '' === $text ) {
-			return;
-		}
+	/** Bungkus teks: kecilkan font sampai muat max_lines, lalu potong dengan elipsis. */
+	private static function fit_lines( $font, $text, array $o ) {
+		$text  = trim( preg_replace( '/\s+/u', ' ', (string) $text ) );
 		$size  = (float) $o['font_size'];
 		$min   = min( $size, (float) $o['min_font_size'] );
 		$max_w = (int) $o['max_width'];
 		$max_l = max( 1, (int) $o['max_lines'] );
+		if ( '' === $text ) {
+			return array( array(), $size );
+		}
 
 		// Kecilkan font bertahap sampai muat di jumlah baris maksimal.
 		$lines = self::wrap( $font, $size, $text, $max_w );
@@ -224,31 +373,42 @@ class GWSC_Renderer {
 			$size -= 1;
 			$lines = self::wrap( $font, $size, $text, $max_w );
 		}
-		// Masih kepanjangan: potong dan beri elipsis.
-		if ( count( $lines ) > $max_l ) {
-			$lines = array_slice( $lines, 0, $max_l );
-			$last  = $lines[ $max_l - 1 ];
-			while ( '' !== $last && self::width( $font, $size, $last . '…' ) > $max_w ) {
-				$cut  = mb_strrpos( $last, ' ' );
-				$last = false === $cut ? mb_substr( $last, 0, -1 ) : mb_substr( $last, 0, $cut );
-			}
-			$lines[ $max_l - 1 ] = rtrim( $last, " ,.;:-" ) . '…';
+		return array( self::clamp_lines( $font, $size, $lines, $max_l, $max_w ), $size );
+	}
+
+	/** Batasi jumlah baris; kalau terpotong, baris terakhir diberi elipsis. */
+	private static function clamp_lines( $font, $size, array $lines, $max_l, $max_w ) {
+		if ( count( $lines ) <= $max_l ) {
+			return $lines;
 		}
+		$lines = array_slice( $lines, 0, $max_l );
+		$last  = $lines[ $max_l - 1 ];
+		while ( '' !== $last && self::width( $font, $size, $last . '…' ) > $max_w ) {
+			$cut  = mb_strrpos( $last, ' ' );
+			$last = false === $cut ? mb_substr( $last, 0, -1 ) : mb_substr( $last, 0, $cut );
+		}
+		$lines[ $max_l - 1 ] = rtrim( $last, " ,.;:-" ) . '…';
+		return $lines;
+	}
 
-		list( $r, $g, $b ) = self::hex( $o['text_color'] );
+	private static function draw_lines( $canvas, $font, $size, array $lines, $x, $baseline, $line_h, $hex ) {
+		list( $r, $g, $b ) = self::hex( $hex );
 		$color = imagecolorallocate( $canvas, $r, $g, $b );
-
-		// Ukuran GD dalam point (96 dpi) => sama dengan angka font size di Canva.
-		$px       = $size * 96 / 72;
-		$line_h   = $px * (float) $o['line_height'];
-		$cap_box  = imagettfbbox( $size, 0, $font, 'H' );
-		$cap      = abs( $cap_box[7] - $cap_box[1] );
-		$baseline = (float) $o['text_y'] + $cap;
-
 		foreach ( $lines as $line ) {
-			imagettftext( $canvas, $size, 0, (int) $o['text_x'], (int) round( $baseline ), $color, $font, $line );
+			imagettftext( $canvas, $size, 0, $x, (int) round( $baseline ), $color, $font, $line );
 			$baseline += $line_h;
 		}
+	}
+
+	private static function draw_text( $canvas, $font, $text, array $o ) {
+		list( $lines, $size ) = self::fit_lines( $font, $text, $o );
+		if ( ! $lines ) {
+			return;
+		}
+		// Ukuran GD dalam point (96 dpi) => sama dengan angka font size di Canva.
+		$px     = $size * 96 / 72;
+		$line_h = $px * (float) $o['line_height'];
+		self::draw_lines( $canvas, $font, $size, $lines, (int) $o['text_x'], (float) $o['text_y'] + self::cap( $font, $size ), $line_h, $o['text_color'] );
 	}
 
 	public static function hex( $hex ) {

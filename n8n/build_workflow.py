@@ -3,7 +3,7 @@ import json, uuid
 def nid():
     return str(uuid.uuid4())
 
-WORKFLOW_VERSION = "2.0.3"
+WORKFLOW_VERSION = "2.1.0"
 
 CONFIG_JS = r"""// ================== ⚙️ CONFIG — ISI DI SINI ==================
 // Node ini TIDAK ditimpa saat workflow diperbarui otomatis oleh "GwiGwi — Updater".
@@ -131,7 +131,11 @@ pinterest:
 - title: maks 90 karakter, kaya kata kunci yang dicari orang (judul game/anime/gadget), tanpa emoji.
 - description: maks 450 karakter, 2–3 kalimat informatif dengan kata kunci natural + ajakan baca di gwigwi.com, boleh 2–4 hashtag di akhir. Jangan tulis URL.`;
 
-const user = `Judul: ${p.title}
+const nSlides = Array.isArray(p.carousel) ? p.carousel.length : 0;
+const carouselInfo = nSlides
+  ? `\nFORMAT: postingan ini CAROUSEL (sampul + ${nSlides} slide, satu per poin listicle: ${p.carousel.map(c => c.title).join('; ')}). Di Instagram, Threads, dan Facebook ajak pembaca menggeser (swipe) untuk melihat daftarnya. Jangan sebutkan semua poin di caption, cukup 1–2 sebagai teaser.`
+  : '';
+const user = `Judul: ${p.title}${carouselInfo}
 Kategori: ${(p.categories || []).join(', ')}
 Tag: ${(p.tags || []).join(', ')}
 Ringkasan: ${p.excerpt}
@@ -184,6 +188,7 @@ if (res.story_only) {
     instagram_caption: '', threads_text: '', facebook_caption: '',
     pinterest_title: '', pinterest_description: '', title: p.title || '',
     targets: p.targets || {}, story_url: p.story_url || '', story_type: p.story_type || '',
+    carousel: [], pinterest_image_url: p.image_url || '', pin_carousel: false,
     config: prev.config,
   } }];
 }
@@ -235,6 +240,9 @@ return [{
     targets: p.targets || {},
     story_url: p.story_url || '',
     story_type: p.story_type || '',
+    carousel: (Array.isArray(p.carousel) ? p.carousel : []).filter(c => c && c.url).slice(0, 9),
+    pinterest_image_url: p.pinterest_image_url || p.image_url,
+    pin_carousel: p.pin_carousel !== false,
     config: prev.config,
   },
 }];"""
@@ -352,7 +360,9 @@ IGTOK = "={{ $('Ambil caption').first().json.config.ig_access_token }}"
 http("IG: buat container", "POST", IG + "/media", [1200, 160],
      body_form=[("image_url", "={{ $json.image_url }}"), ("caption", "={{ $json.instagram_caption }}"), ("access_token", IGTOK)],
      retry=(2, 5000), on_error="continueErrorOutput")
-link("Mode: IG feed?", "IG: buat container")
+code("IG: gambar tunggal?", "const d = $input.first().json;\nreturn (d.carousel || []).length ? [] : [{ json: d }];", [1140, 160])
+link("Mode: IG feed?", "IG: gambar tunggal?")
+link("IG: gambar tunggal?", "IG: buat container")
 wait("IG: tunggu 20 dtk", 20, [1440, 100])
 link("IG: buat container", "IG: tunggu 20 dtk", 0)
 http("IG: publish", "POST", IG + "/media_publish", [1680, 100],
@@ -373,7 +383,9 @@ THTOK = "={{ $('Ambil caption').first().json.config.threads_access_token }}"
 http("Threads: buat container", "POST", TH + "/me/threads", [1200, 480],
      body_form=[("media_type", "IMAGE"), ("image_url", "={{ $json.image_url }}"), ("text", "={{ $json.threads_text }}"), ("access_token", THTOK)],
      retry=(2, 5000), on_error="continueErrorOutput")
-link("Mode: Threads?", "Threads: buat container")
+code("Threads: gambar tunggal?", "const d = $input.first().json;\nreturn (d.carousel || []).length ? [] : [{ json: d }];", [1140, 480])
+link("Mode: Threads?", "Threads: gambar tunggal?")
+link("Threads: gambar tunggal?", "Threads: buat container")
 wait("Threads: tunggu 30 dtk", 30, [1440, 440])
 link("Threads: buat container", "Threads: tunggu 30 dtk", 0)
 http("Threads: publish", "POST", TH + "/me/threads_publish", [1680, 440],
@@ -390,11 +402,14 @@ link("Threads: buat container", "Threads gagal", 1)
 link("Threads: publish", "Threads gagal", 1)
 
 FBV = "={{ $('Ambil caption').first().json.config.fb_api_version }}"
+CFG_FB = "$('Ambil caption').first().json.config"
 http("FB: posting foto", "POST", "=https://graph.facebook.com/{{ $('Ambil caption').first().json.config.fb_api_version }}/{{ $json.config.fb_page_id }}/photos", [1200, 800],
      body_form=[("url", "={{ $json.image_url }}"), ("message", "={{ $json.facebook_caption }}"), ("published", "true"),
                 ("access_token", "={{ $json.config.fb_page_token }}")],
      retry=(3, 5000), on_error="continueErrorOutput")
-link("Mode: FB feed?", "FB: posting foto")
+code("FB: gambar tunggal?", "const d = $input.first().json;\nreturn (d.carousel || []).length ? [] : [{ json: d }];", [1140, 800])
+link("Mode: FB feed?", "FB: gambar tunggal?")
+link("FB: gambar tunggal?", "FB: posting foto")
 code("FB sukses", r"""const d = $('Ambil caption').first().json;
 const j = $input.first().json;
 const pid = j.post_id || j.id || '';
@@ -406,6 +421,95 @@ return [{ json: {
 link("FB: posting foto", "FB sukses", 0)
 code("FB gagal", fail_js("facebook", "Facebook Page"), [1440, 900])
 link("FB: posting foto", "FB gagal", 1)
+
+# ================= CAROUSEL (listicle) =================
+SPLIT_JS = r"""const d = $input.first().json;
+const urls = [d.image_url].concat((d.carousel || []).map(c => c.url)).slice(0, 10);
+if (urls.length < 2) return [];
+return urls.map((u, i) => ({ json: { image_url: u, n: i + 1 } }));"""
+
+def collect_js(split_node, out):
+    return (r"""const want = $('%s').all().length;
+const ids = $input.all().map(i => i.json.id).filter(Boolean);
+if (!want || ids.length !== want) return [];   // ada item gagal → sudah dilaporkan lewat node "gagal"
+const d = $('Ambil caption').first().json;
+return [{ json: %s }];""" % (split_node, out))
+
+def carousel_gate(name, mode_gate, pos):
+    code(name, "const d = $input.first().json;\nreturn (d.carousel || []).length ? [{ json: d }] : [];", pos)
+    link(mode_gate, name)
+
+# ---- Instagram carousel ----
+carousel_gate("IG: carousel?", "Mode: IG feed?", [1140, 300])
+code("IG carousel: pecah item", SPLIT_JS, [1320, 300])
+link("IG: carousel?", "IG carousel: pecah item")
+http("IG carousel: buat item", "POST", IG + "/media", [1500, 300],
+     body_form=[("image_url", "={{ $json.image_url }}"), ("is_carousel_item", "true"), ("access_token", IGTOK)],
+     retry=(3, 5000), on_error="continueErrorOutput")
+link("IG carousel: pecah item", "IG carousel: buat item")
+code("IG carousel: kumpulkan", collect_js("IG carousel: pecah item", "{ children: ids.join(','), caption: d.instagram_caption }"), [1680, 300])
+link("IG carousel: buat item", "IG carousel: kumpulkan", 0)
+wait("IG carousel: tunggu 15 dtk", 15, [1860, 300])
+link("IG carousel: kumpulkan", "IG carousel: tunggu 15 dtk")
+http("IG carousel: buat album", "POST", IG + "/media", [2040, 300],
+     body_form=[("media_type", "CAROUSEL"), ("children", "={{ $('IG carousel: kumpulkan').first().json.children }}"),
+                ("caption", "={{ $('IG carousel: kumpulkan').first().json.caption }}"), ("access_token", IGTOK)],
+     retry=(3, 10000), on_error="continueErrorOutput")
+link("IG carousel: tunggu 15 dtk", "IG carousel: buat album")
+wait("IG carousel: tunggu 20 dtk", 20, [2220, 300])
+link("IG carousel: buat album", "IG carousel: tunggu 20 dtk", 0)
+http("IG carousel: publish", "POST", IG + "/media_publish", [2400, 300],
+     body_form=[("creation_id", "={{ $('IG carousel: buat album').first().json.id }}"), ("access_token", IGTOK)],
+     retry=(5, 8000), on_error="continueErrorOutput")
+link("IG carousel: tunggu 20 dtk", "IG carousel: publish")
+link("IG carousel: publish", "IG: ambil link", 0)
+for n in ["IG carousel: buat item", "IG carousel: buat album", "IG carousel: publish"]:
+    link(n, "IG gagal", 1)
+
+# ---- Threads carousel ----
+carousel_gate("Threads: carousel?", "Mode: Threads?", [1140, 640])
+code("Threads carousel: pecah item", SPLIT_JS, [1320, 640])
+link("Threads: carousel?", "Threads carousel: pecah item")
+http("Threads carousel: buat item", "POST", TH + "/me/threads", [1500, 640],
+     body_form=[("media_type", "IMAGE"), ("image_url", "={{ $json.image_url }}"), ("is_carousel_item", "true"), ("access_token", THTOK)],
+     retry=(3, 5000), on_error="continueErrorOutput")
+link("Threads carousel: pecah item", "Threads carousel: buat item")
+code("Threads carousel: kumpulkan", collect_js("Threads carousel: pecah item", "{ children: ids.join(','), text: d.threads_text }"), [1680, 640])
+link("Threads carousel: buat item", "Threads carousel: kumpulkan", 0)
+wait("Threads carousel: tunggu 30 dtk", 30, [1860, 640])
+link("Threads carousel: kumpulkan", "Threads carousel: tunggu 30 dtk")
+http("Threads carousel: buat album", "POST", TH + "/me/threads", [2040, 640],
+     body_form=[("media_type", "CAROUSEL"), ("children", "={{ $('Threads carousel: kumpulkan').first().json.children }}"),
+                ("text", "={{ $('Threads carousel: kumpulkan').first().json.text }}"), ("access_token", THTOK)],
+     retry=(3, 10000), on_error="continueErrorOutput")
+link("Threads carousel: tunggu 30 dtk", "Threads carousel: buat album")
+wait("Threads carousel: tunggu 30 dtk (album)", 30, [2220, 640])
+link("Threads carousel: buat album", "Threads carousel: tunggu 30 dtk (album)", 0)
+http("Threads carousel: publish", "POST", TH + "/me/threads_publish", [2400, 640],
+     body_form=[("creation_id", "={{ $('Threads carousel: buat album').first().json.id }}"), ("access_token", THTOK)],
+     retry=(5, 8000), on_error="continueErrorOutput")
+link("Threads carousel: tunggu 30 dtk (album)", "Threads carousel: publish")
+link("Threads carousel: publish", "Threads: ambil link", 0)
+for n in ["Threads carousel: buat item", "Threads carousel: buat album", "Threads carousel: publish"]:
+    link(n, "Threads gagal", 1)
+
+# ---- Facebook Page: postingan beberapa foto ----
+carousel_gate("FB: carousel?", "Mode: FB feed?", [1140, 1100])
+code("FB carousel: pecah item", SPLIT_JS, [1320, 1100])
+link("FB: carousel?", "FB carousel: pecah item")
+http("FB carousel: upload foto", "POST", "=https://graph.facebook.com/{{ " + CFG_FB + ".fb_api_version }}/{{ " + CFG_FB + ".fb_page_id }}/photos", [1500, 1100],
+     body_form=[("url", "={{ $json.image_url }}"), ("published", "false"), ("access_token", "={{ " + CFG_FB + ".fb_page_token }}")],
+     retry=(3, 5000), on_error="continueErrorOutput")
+link("FB carousel: pecah item", "FB carousel: upload foto")
+code("FB carousel: kumpulkan", collect_js("FB carousel: pecah item",
+     "{ body: { message: d.facebook_caption, attached_media: ids.map(id => ({ media_fbid: id })), access_token: d.config.fb_page_token } }"), [1680, 1100])
+link("FB carousel: upload foto", "FB carousel: kumpulkan", 0)
+http("FB carousel: posting", "POST", "=https://graph.facebook.com/{{ " + CFG_FB + ".fb_api_version }}/{{ " + CFG_FB + ".fb_page_id }}/feed", [1860, 1100],
+     json_body="={{ JSON.stringify($json.body) }}", retry=(3, 5000), on_error="continueErrorOutput")
+link("FB carousel: kumpulkan", "FB carousel: posting")
+link("FB carousel: posting", "FB sukses", 0)
+link("FB carousel: upload foto", "FB gagal", 1)
+link("FB carousel: posting", "FB gagal", 1)
 
 http("Lapor ke WordPress", "POST", "={{ $json.callback_url }}", [2420, 330],
      headers=[("X-GwiGwi-Secret", "={{ $json.secret }}")],
@@ -517,9 +621,19 @@ return [{ json: {
     description: d.pinterest_description,
     link: d.url,
     alt_text: d.title.slice(0, 500),
-    media_source: { source_type: 'image_url', url: d.image_url },
+    media_source: media(),
   },
-}}];"""
+}}];
+
+function media() {
+  const cover = d.pinterest_image_url || d.image_url;
+  const slides = d.pin_carousel ? (d.carousel || []).slice(0, 4) : [];
+  if (!slides.length) return { source_type: 'image_url', url: cover };
+  // Carousel pin: 2–5 kartu (sampul + maks 4 poin), tiap kartu bisa diberi judul & link sendiri.
+  const items = [{ url: cover, title: d.pinterest_title.slice(0, 100), link: d.url }]
+    .concat(slides.map(s => ({ url: s.url, title: String(s.title || '').slice(0, 100), link: d.url })));
+  return { source_type: 'multiple_image_urls', items };
+}"""
 code("Pinterest: siapkan pin", PIN_PREP_JS, [1200, 980])
 link("Mode: Pinterest?", "Pinterest: siapkan pin")
 http("Pinterest: buat pin", "POST", "={{ $json.base }}/pins", [1440, 980],

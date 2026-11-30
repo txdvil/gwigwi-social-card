@@ -43,6 +43,19 @@ class GWSC_Plugin {
 			'zone_top'        => 200,
 			'zone_bottom'     => 828,
 			'delay'         => 20,
+			// Carousel listicle.
+			'carousel'          => 1,
+			'carousel_min'      => 3,
+			'carousel_max'      => 10,
+			'slide_overlay_id'  => 0,
+			'slide_text_bottom' => 1197,
+			'slide_zone_top'    => 290,
+			'kicker_size'       => 28,
+			'pin_carousel'      => 1,
+			// Tombol sampul khusus Pinterest (link di Pinterest bisa diklik).
+			'pin_cta'           => 1,
+			'pin_cta_text'      => '',
+			'cta_box'           => '105,1155,388,1208',
 			// Target posting per platform.
 			'targets'            => array(
 				'ig_feed'   => 1,
@@ -183,6 +196,16 @@ class GWSC_Plugin {
 			return $card;
 		}
 
+		$carousel = array();
+		if ( self::feed_enabled() ) {
+			$carousel = GWSC_Carousel::build( $post_id );
+			if ( is_wp_error( $carousel ) ) {
+				self::log( $post_id, 'wordpress', 'error', 'Carousel gagal dibuat: ' . $carousel->get_error_message() . ' (dikirim sebagai gambar tunggal)' );
+				$carousel = array();
+			}
+		}
+		$card['carousel'] = $carousel;
+
 		$story     = null;
 		$scheduled = self::story_enabled() && self::get( 'story_schedule' );
 		if ( $scheduled ) {
@@ -231,7 +254,7 @@ class GWSC_Plugin {
 
 		delete_post_meta( $post_id, '_gwsc_attempts' );
 		update_post_meta( $post_id, '_gwsc_sent', time() );
-		self::log( $post_id, 'n8n', 'sent', 'Gambar dibuat & dikirim ke n8n.', $card['url'] );
+		self::log( $post_id, 'n8n', 'sent', $carousel ? 'Carousel (' . ( count( $carousel ) + 1 ) . ' slide) dibuat & dikirim ke n8n.' : 'Gambar dibuat & dikirim ke n8n.', $card['url'] );
 		return true;
 	}
 
@@ -248,6 +271,15 @@ class GWSC_Plugin {
 			}
 		}
 		return GWSC_DIR . 'assets/overlay.png';
+	}
+
+	public static function pin_cta_text() {
+		$t = trim( (string) self::get( 'pin_cta_text' ) );
+		if ( '' !== $t ) {
+			return $t;
+		}
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		return 'Baca di ' . preg_replace( '/^www\./i', '', $host );
 	}
 
 	public static function font_path() {
@@ -288,13 +320,24 @@ class GWSC_Plugin {
 	}
 
 	/** Render ke GD image (dipakai untuk simpan & preview). */
-	public static function render_image( $post ) {
+	public static function render_image( $post, $pinterest = false ) {
 		$thumb_id = get_post_thumbnail_id( $post );
 		$photo    = $thumb_id ? get_attached_file( $thumb_id ) : '';
 		if ( ! $photo || ! is_readable( $photo ) ) {
 			return new WP_Error( 'gwsc_no_thumb', 'Artikel tidak punya featured image.' );
 		}
 		$s = self::get();
+		if ( $pinterest ) {
+			$s['cta'] = array(
+				'text' => self::pin_cta_text(),
+				'box'  => array_map( 'intval', explode( ',', (string) $s['cta_box'] ) ),
+				'font' => GWSC_DIR . 'assets/fonts/OpenSauceSans-Bold.ttf',
+				'size' => 18,
+			);
+			if ( 4 !== count( $s['cta']['box'] ) ) {
+				unset( $s['cta'] );
+			}
+		}
 		try {
 			return GWSC_Renderer::render( $photo, self::overlay_path(), self::font_path(), self::card_text( $post ), $s );
 		} catch ( Exception $e ) {
@@ -321,6 +364,9 @@ class GWSC_Plugin {
 		if ( is_array( $old ) && ! empty( $old['path'] ) && file_exists( $old['path'] ) ) {
 			wp_delete_file( $old['path'] );
 		}
+		if ( is_array( $old ) && ! empty( $old['pin_path'] ) && file_exists( $old['pin_path'] ) ) {
+			wp_delete_file( $old['pin_path'] );
+		}
 
 		$name = $post_id . '-' . sanitize_title( mb_substr( $post->post_name ? $post->post_name : 'post', 0, 60 ) ) . '-' . time() . '.jpg';
 		$path = trailingslashit( $dir ) . $name;
@@ -335,6 +381,20 @@ class GWSC_Plugin {
 			'url'  => trailingslashit( $up['baseurl'] ) . 'gwigwi-social/' . $name,
 			'text' => self::card_text( $post ),
 		);
+
+		// Sampul khusus Pinterest: tombol "Baca di gwigwi.com" (link di Pinterest bisa diklik).
+		$t = self::targets();
+		if ( $t['pinterest'] && self::get( 'pin_cta' ) ) {
+			$pin = self::render_image( $post, true );
+			if ( ! is_wp_error( $pin ) ) {
+				$pname = str_replace( '.jpg', '-pin.jpg', $name );
+				if ( imagejpeg( $pin, trailingslashit( $dir ) . $pname, max( 60, min( 100, (int) self::get( 'jpeg_quality' ) ) ) ) ) {
+					$card['pin_path'] = trailingslashit( $dir ) . $pname;
+					$card['pin_url']  = trailingslashit( $up['baseurl'] ) . 'gwigwi-social/' . $pname;
+				}
+				imagedestroy( $pin );
+			}
+		}
 		update_post_meta( $post_id, '_gwsc_image', $card );
 		return $card;
 	}
@@ -446,6 +506,14 @@ class GWSC_Plugin {
 			'tags'         => $terms( 'post_tag' ),
 			'image_url'    => $card['url'],
 			'card_text'    => $card['text'],
+			'pinterest_image_url' => ! empty( $card['pin_url'] ) ? $card['pin_url'] : $card['url'],
+			'carousel'     => array_map(
+				function ( $s ) {
+					return array( 'url' => $s['url'], 'title' => $s['title'] );
+				},
+				! empty( $card['carousel'] ) ? $card['carousel'] : array()
+			),
+			'pin_carousel' => (bool) self::get( 'pin_carousel' ),
 			'story_url'    => $story ? $story['url'] : '',
 			'story_type'   => $story ? $story['type'] : '',
 			'targets'      => null === $targets ? self::targets() : $targets,

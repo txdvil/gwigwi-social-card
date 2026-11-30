@@ -198,10 +198,25 @@ Workflow **GwiGwi — Updater** mengecek GitHub setiap hari jam 04.17, lalu memp
 
 ---
 
+## 11. Carousel untuk artikel listicle
+
+Artikel listicle otomatis diposting sebagai **carousel**: slide 1 = gambar feed biasa (sampul), lalu 1 slide per poin.
+
+- **Dikenali dari** subjudul H2/H3 bernomor ("1. …", "2) …", "#3 …"), minimal 3 poin (bisa diubah di Settings → GwiGwi Social Card → Carousel listicle).
+- **Foto tiap slide** = gambar pertama di bawah subjudul poin itu. Kalau poin tidak punya gambar, dipakai featured image. Pakai gambar minimal lebar 1080 px supaya tajam.
+- **Isi slide**: template `overlay-slide.png`, judul artikel kecil dalam kotak merah (maks 2 baris), lalu judul poin (maks 3 baris, rata bawah di atas footer).
+- **Instagram / Threads / Facebook Page**: maks 10 slide (sampul + 9 poin pertama). Facebook diposting sebagai postingan beberapa foto.
+- **Pinterest**: carousel pin maks 5 kartu (sampul + 4 poin pertama). Sampul untuk Pinterest memakai tombol **"Baca di gwigwi.com"** (link di Pinterest bisa diklik); bisa dimatikan atau diubah teksnya di pengaturan.
+- **Per artikel**: di kotak Social Card pilih *Otomatis / Selalu carousel / Gambar tunggal saja*, dan klik **Preview carousel** untuk melihat semua slide sebelum terbit.
+- Caption Claude otomatis mengajak pembaca menggeser (swipe). Tetap satu panggilan Claude per artikel.
+
+---
+
 ## Fitur di editor artikel (kotak "Social Card")
 
 - **Teks di gambar**: isi kalau ingin teks berbeda dari judul (misalnya versi lebih pendek atau lebih menarik).
 - **Jangan posting otomatis**: centang sebelum Publish untuk artikel yang tidak ingin dibagikan.
+- **Carousel**: Otomatis / Selalu carousel / Gambar tunggal saja, plus tombol **Preview carousel** untuk listicle.
 - **Preview / Kirim ulang**, plus **Riwayat** hasil posting.
 
 ## Kalau ada masalah
