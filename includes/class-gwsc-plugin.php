@@ -319,9 +319,26 @@ class GWSC_Plugin {
 		return self::clean( get_the_title( $post ) );
 	}
 
+	/**
+	 * Foto sumber kartu & story. Bila artikel punya foto khusus (meta _gwsc_photo_id, mis. kolase portrait 1080×1350
+	 * dari GwiGwi Paraphraser untuk listicle anime), foto itu dipakai; selain itu featured image.
+	 */
+	public static function photo_id( $post ) {
+		$post = get_post( $post );
+		if ( ! $post ) {
+			return 0;
+		}
+		$id   = (int) get_post_meta( $post->ID, '_gwsc_photo_id', true );
+		$file = $id ? get_attached_file( $id ) : '';
+		if ( ! $file || ! is_readable( $file ) ) {
+			$id = (int) get_post_thumbnail_id( $post );
+		}
+		return (int) apply_filters( 'gwsc_photo_id', $id, $post );
+	}
+
 	/** Render ke GD image (dipakai untuk simpan & preview). */
 	public static function render_image( $post, $pinterest = false ) {
-		$thumb_id = get_post_thumbnail_id( $post );
+		$thumb_id = self::photo_id( $post );
 		$photo    = $thumb_id ? get_attached_file( $thumb_id ) : '';
 		if ( ! $photo || ! is_readable( $photo ) ) {
 			return new WP_Error( 'gwsc_no_thumb', 'Artikel tidak punya featured image.' );
@@ -425,7 +442,7 @@ class GWSC_Plugin {
 	 */
 	public static function build_story( $post_id, $preview = false ) {
 		$post     = get_post( $post_id );
-		$thumb_id = get_post_thumbnail_id( $post );
+		$thumb_id = self::photo_id( $post );
 		$photo    = $thumb_id ? get_attached_file( $thumb_id ) : '';
 		if ( ! $photo || ! is_readable( $photo ) ) {
 			return new WP_Error( 'gwsc_no_thumb', 'Artikel tidak punya featured image.' );

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       GwiGwi Social Card
  * Description:       Saat artikel terbit, otomatis membuat gambar post (1080×1350), carousel listicle, dan story video 9:16 dari template GwiGwi, lalu mengirimnya ke n8n untuk diposting ke Instagram, Threads, Facebook Page & Pinterest.
- * Version:           1.11.0
+ * Version:           1.12.0
  * Author:            GwiGwi
  * Requires at least: 5.8
  * Requires PHP:      7.4
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GWSC_VERSION', '1.11.0' );
+define( 'GWSC_VERSION', '1.12.0' );
 define( 'GWSC_FILE', __FILE__ );
 define( 'GWSC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GWSC_URL', plugin_dir_url( __FILE__ ) );

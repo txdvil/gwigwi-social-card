@@ -214,7 +214,7 @@ class GWSC_Carousel {
 		if ( ! $items ) {
 			return array();
 		}
-		$thumb_id = get_post_thumbnail_id( $post );
+		$thumb_id = GWSC_Plugin::photo_id( $post );
 		$fallback = $thumb_id ? get_attached_file( $thumb_id ) : '';
 		$max      = max( 1, min( 9, (int) GWSC_Plugin::get( 'carousel_max' ) - 1 ) ); // IG maks 10 item (termasuk sampul)
 		$items    = array_slice( $items, 0, $max );

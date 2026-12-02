@@ -1,5 +1,10 @@
 # Changelog — GwiGwi Social Card
 
+## 1.12.0 — 2026-12-02
+- Foto kartu feed, story, dan sampul carousel kini bisa memakai foto khusus artikel (meta `_gwsc_photo_id`) alih-alih featured image
+- Dipakai GwiGwi Paraphraser (v1.34+) untuk listicle anime: kolase portrait 1080×1350 dari cover anime, tanpa teks, sehingga pas dengan template 4:5
+- Filter `gwsc_photo_id` untuk plugin lain
+
 ## 1.11.0 — 2026-11-30 (workflow n8n 2.1.0)
 - **Carousel listicle**: artikel dengan subjudul H2/H3 bernomor diposting sebagai carousel (sampul + 1 slide per poin) ke Instagram, Threads, Facebook Page (beberapa foto) dan Pinterest (carousel pin maks 5 kartu)
 - Slide poin memakai template baru `overlay-slide.png`: foto dari gambar pertama di bawah subjudul, judul artikel dalam kotak merah, judul poin rata bawah
