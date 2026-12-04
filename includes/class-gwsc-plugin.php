@@ -333,7 +333,25 @@ class GWSC_Plugin {
 		if ( ! $file || ! is_readable( $file ) ) {
 			$id = (int) get_post_thumbnail_id( $post );
 		}
-		return (int) apply_filters( 'gwsc_photo_id', $id, $post );
+		return (int) apply_filters( 'gwsc_photo_id', self::original_id( $id ), $post );
+	}
+
+	/**
+	 * Gambar asli di balik kanvas buatan plugin lain. GwiGwi Paraphraser mengganti featured image yang
+	 * lebarnya < 1200 px dengan kanvas 1200×675 berlatar blur (meta _gwp_wide_of = ID gambar asli).
+	 * Kanvas itu sudah berisi latar blur, jadi kartu sosmed memakai gambar aslinya supaya rasionya benar.
+	 */
+	public static function original_id( $id ) {
+		$id = (int) $id;
+		for ( $i = 0; $id && $i < 3; $i++ ) {
+			$orig = (int) get_post_meta( $id, '_gwp_wide_of', true );
+			$file = $orig ? get_attached_file( $orig ) : '';
+			if ( ! $file || ! is_readable( $file ) ) {
+				break;
+			}
+			$id = $orig;
+		}
+		return (int) apply_filters( 'gwsc_original_id', $id );
 	}
 
 	/** Render ke GD image (dipakai untuk simpan & preview). */

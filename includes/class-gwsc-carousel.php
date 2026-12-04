@@ -146,6 +146,7 @@ class GWSC_Carousel {
 				$id = (int) attachment_url_to_postid( $item['img'] );
 			}
 		}
+		$id = GWSC_Plugin::original_id( $id );
 		if ( $id ) {
 			$p = get_attached_file( $id );
 			if ( $p && is_readable( $p ) ) {

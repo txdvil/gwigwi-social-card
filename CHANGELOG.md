@@ -1,5 +1,9 @@
 # Changelog — GwiGwi Social Card
 
+## 1.12.1 — 2026-12-04
+- Featured image yang sudah diubah GwiGwi Paraphraser menjadi kanvas 1200×675 berlatar blur (gambar asli < 1200 px) kini otomatis diganti gambar aslinya untuk kartu feed, story, dan carousel. Rasio foto jadi benar dan tidak ada blur ganda
+- Filter `gwsc_original_id` untuk plugin lain
+
 ## 1.12.0 — 2026-12-02
 - Foto kartu feed, story, dan sampul carousel kini bisa memakai foto khusus artikel (meta `_gwsc_photo_id`) alih-alih featured image
 - Dipakai GwiGwi Paraphraser (v1.34+) untuk listicle anime: kolase portrait 1080×1350 dari cover anime, tanpa teks, sehingga pas dengan template 4:5
