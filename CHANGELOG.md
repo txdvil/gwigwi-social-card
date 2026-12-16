@@ -1,5 +1,9 @@
 # Changelog — GwiGwi Social Card
 
+## Workflow n8n 2.2.0 — 2026-12-16
+- Caption bisa ditulis lewat router Claude (mis. Classai): kolom baru `claude_base_url` di ⚙️ CONFIG; kosong = API resmi Anthropic
+- Lewat router, Claude diminta menjawab JSON biasa (tanpa tool); balasan format OpenAI (`choices`) juga bisa dibaca
+
 ## 1.12.1 — 2026-12-04
 - Featured image yang sudah diubah GwiGwi Paraphraser menjadi kanvas 1200×675 berlatar blur (gambar asli < 1200 px) kini otomatis diganti gambar aslinya untuk kartu feed, story, dan carousel. Rasio foto jadi benar dan tidak ada blur ganda
 - Filter `gwsc_original_id` untuk plugin lain

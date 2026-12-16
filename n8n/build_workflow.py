@@ -3,7 +3,7 @@ import json, uuid
 def nid():
     return str(uuid.uuid4())
 
-WORKFLOW_VERSION = "2.1.0"
+WORKFLOW_VERSION = "2.2.0"
 
 CONFIG_JS = r"""// ================== ⚙️ CONFIG — ISI DI SINI ==================
 // Node ini TIDAK ditimpa saat workflow diperbarui otomatis oleh "GwiGwi — Updater".
@@ -12,8 +12,10 @@ const CONFIG = {
   // Salin dari WordPress: Settings → GwiGwi Social Card → Secret key
   secret: 'TEMPEL_SECRET_DARI_WORDPRESS',
 
-  // API key Claude (console.anthropic.com)
+  // API key Claude: dari console.anthropic.com, ATAU API key router (mis. Classai)
   anthropic_api_key: 'sk-ant-...',
+  // Kosong = API resmi Anthropic. Pakai Classai: 'https://router.classai.id'
+  claude_base_url: '',
 
   // Instagram (Unified login): "id" dari /me/assigned_instagram_accounts
   ig_user_id: '',
@@ -32,7 +34,7 @@ const CONFIG = {
   pinterest_board_id: '',
 
   // Opsional — kosong = pakai bawaan dari node "Siapkan config":
-  // claude_model: 'claude-sonnet-5-5',
+  // claude_model: 'claude-sonnet-5-5',   // di router, pakai nama model versi router (lihat dashboard router)
   // caption_language: 'Bahasa Indonesia',
 };
 // =============================================================
@@ -42,6 +44,7 @@ MERGE_JS = r"""// Dikelola otomatis — JANGAN diedit (akan ditimpa saat update)
 const WORKFLOW_VERSION = '__WFVER__';
 const DEFAULTS = {
   claude_model: 'claude-sonnet-5-5',
+  claude_base_url: 'https://api.anthropic.com',
   caption_language: 'Bahasa Indonesia',
   ig_api_version: 'v26.0',
   fb_api_version: 'v26.0',
@@ -108,7 +111,7 @@ Aturan:
 - Hanya pakai fakta yang ada di artikel. Jangan mengarang angka, tanggal, harga, atau kutipan.
 - Jangan menulis ulang judul persis; buka dengan hook yang bikin penasaran.
 - Emoji secukupnya (maks 3).
-WAJIB: kirim hasilnya dengan memanggil tool tulis_caption satu kali dan isi semua kolom. Jangan menulis teks lain.
+__FORMAT__
 
 instagram:
 - 2–4 paragraf pendek (total maks 1.200 karakter).
@@ -142,15 +145,33 @@ Ringkasan: ${p.excerpt}
 Isi artikel (potongan):
 ${p.content}`;
 
+// API resmi Anthropic: hasil lewat tool (selalu JSON valid). Router pihak ketiga (mis. Classai) belum tentu
+// meneruskan tools, jadi di sana minta satu objek JSON lewat instruksi.
+const base = String(it.config.claude_base_url || 'https://api.anthropic.com').trim().replace(/\/+$/, '').replace(/\/v1$/, '');
+const official = /^https:\/\/api\.anthropic\.com$/i.test(base);
+const FORMAT_TOOL = 'WAJIB: kirim hasilnya dengan memanggil tool tulis_caption satu kali dan isi semua kolom. Jangan menulis teks lain.';
+const FORMAT_JSON = 'WAJIB: jawab HANYA dengan satu objek JSON valid, tanpa teks pembuka/penutup dan tanpa blok kode, dengan bentuk persis:\n{"instagram":"...","threads":"...","facebook":"...","pinterest":{"title":"...","description":"..."}}';
+const body = {
+  model: it.config.claude_model,
+  max_tokens: 3000,
+  system: system.replace('__FORMAT__', official ? FORMAT_TOOL : FORMAT_JSON),
+  messages: [{ role: 'user', content: user }],
+};
+if (official) {
+  body.tools = TOOLS_DEF();
+  body.tool_choice = { type: 'auto' };
+}
+
 return [{
   json: {
     post: p,
     config: it.config,
-    claudeBody: {
-      model: it.config.claude_model,
-      max_tokens: 3000,
-      system,
-      tools: [{
+    claudeUrl: base + '/v1/messages',
+    claudeBody: body,
+  },
+}];
+
+function TOOLS_DEF() { return [{
         name: 'tulis_caption',
         description: 'Simpan caption media sosial untuk artikel ini.',
         input_schema: {
@@ -170,12 +191,8 @@ return [{
           },
           required: ['instagram', 'threads', 'facebook', 'pinterest'],
         },
-      }],
-      tool_choice: { type: 'auto' },
-      messages: [{ role: 'user', content: user }],
-    },
-  },
-}];"""
+      }];
+}"""
 
 PARSE_JS = r"""const res = $input.first().json;
 const prev = $('Validasi & siapkan prompt').first().json;
@@ -194,7 +211,11 @@ if (res.story_only) {
 }
 
 if (res.error) throw new Error('Claude API error: ' + (res.error.message || JSON.stringify(res.error)));
-const blocks = res.content || [];
+let blocks = Array.isArray(res.content) ? res.content : [];
+// Sebagian router membalas format OpenAI (choices[0].message.content).
+if (!blocks.length && res.choices && res.choices[0] && res.choices[0].message) {
+  blocks = [{ type: 'text', text: String(res.choices[0].message.content || '') }];
+}
 const tool = blocks.find(c => c.type === 'tool_use' && c.input);
 let cap = tool ? tool.input : null;
 if (!cap) {
@@ -343,7 +364,7 @@ link("Tiap 7 hari (refresh token)", "⚙️ CONFIG")
 # ---- main flow
 code("Validasi & siapkan prompt", VALIDATE_JS, [480, 300])
 link("Siapkan config", "Validasi & siapkan prompt")
-http("Claude: tulis caption", "POST", "https://api.anthropic.com/v1/messages", [720, 300],
+http("Claude: tulis caption", "POST", "={{ $json.claudeUrl }}", [720, 300],
      headers=[("x-api-key", "={{ $json.config.anthropic_api_key }}"), ("anthropic-version", "2023-06-01")],
      json_body="={{ JSON.stringify($json.claudeBody) }}", retry=(3, 5000))
 code("Perlu caption AI?", "const d = $input.first().json;\nreturn d.post.event === 'story_only' ? [] : [{ json: d }];", [600, 300])

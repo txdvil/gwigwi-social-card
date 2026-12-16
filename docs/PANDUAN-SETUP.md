@@ -86,7 +86,9 @@ Anda harus Admin (atau punya akses penuh) di Facebook Page GwiGwi.
    | Kolom | Isi |
    |---|---|
    | `secret` | Secret key dari WordPress (langkah 1.4) |
-   | `anthropic_api_key` | API key dari console.anthropic.com |
+   | `anthropic_api_key` | API key dari console.anthropic.com, **atau** API key router (mis. Classai) |
+   | `claude_base_url` | Kosong = API resmi Anthropic. Classai: `https://router.classai.id` |
+   | `claude_model` | Opsional. Kalau memakai router, isi nama model versi router (sama dengan yang dipakai di GwiGwi Paraphraser) |
    | `ig_user_id` | `id` dari langkah 3.7 |
    | `ig_access_token` | Token Instagram dari langkah 3.6 |
    | `threads_access_token` | Token Threads dari langkah 4.6 |
@@ -209,6 +211,23 @@ Artikel listicle otomatis diposting sebagai **carousel**: slide 1 = gambar feed 
 - **Pinterest**: carousel pin maks 5 kartu (sampul + 4 poin pertama). Sampul untuk Pinterest memakai tombol **"Baca di gwigwi.com"** (link di Pinterest bisa diklik); bisa dimatikan atau diubah teksnya di pengaturan.
 - **Per artikel**: di kotak Social Card pilih *Otomatis / Selalu carousel / Gambar tunggal saja*, dan klik **Preview carousel** untuk melihat semua slide sebelum terbit.
 - Caption Claude otomatis mengajak pembaca menggeser (swipe). Tetap satu panggilan Claude per artikel.
+
+---
+
+## 12. Memakai router Claude (mis. Classai)
+
+Caption bisa ditulis lewat router yang mendukung format Anthropic Messages (`/v1/messages`), misalnya Classai, bukan API resmi Anthropic.
+
+1. Buka workflow utama → node **⚙️ CONFIG**.
+2. Ganti / tambahkan baris berikut (di dalam `const CONFIG = { … }`):
+   ```js
+   anthropic_api_key: 'API_KEY_CLASSAI',
+   claude_base_url: 'https://router.classai.id',
+   claude_model: 'NAMA_MODEL_DI_CLASSAI',
+   ```
+3. **Save** lalu **Publish**. Klik **Kirim ulang** di satu artikel uji coba dan cek tab **Executions**.
+
+Lewat router, Claude diminta menjawab dalam JSON biasa (bukan lewat *tool*), karena router belum tentu meneruskan fitur tool. Hasil caption tetap sama. Untuk kembali ke API resmi: kosongkan `claude_base_url` dan isi lagi API key Anthropic.
 
 ---
 
