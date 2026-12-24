@@ -1,5 +1,14 @@
 # Changelog — GwiGwi Social Card
 
+## 1.13.0 — 2026-12-24
+- **TikTok**: artikel diposting sebagai foto, listicle sebagai carousel foto, lewat Zernio (zernio.com). Bisa langsung terbit atau masuk sebagai draft ke inbox TikTok
+- **Pinterest lewat Zernio**: alternatif jalur n8n, tanpa app Pinterest sendiri. Pilih board langsung di pengaturan. Satu pin = satu gambar
+- Pengiriman Zernio tidak tergantung n8n: dikirim langsung dari WordPress, diulang otomatis saat gangguan, dan hasil + link-nya tampil di Riwayat
+- Template caption TikTok dan deskripsi pin bisa diubah; hashtag diambil dari tag artikel
+- Tombol "Kirim ke TikTok & Pinterest saja" di kotak Social Card
+- Percobaan ulang ke n8n memakai gambar yang sudah ada, tidak membuat gambar baru
+- n8n tidak dipanggil lagi kalau tidak ada target feed yang memakainya
+
 ## Workflow n8n 2.2.0 — 2026-12-16
 - Caption bisa ditulis lewat router Claude (mis. Classai): kolom baru `claude_base_url` di ⚙️ CONFIG; kosong = API resmi Anthropic
 - Lewat router, Claude diminta menjawab JSON biasa (tanpa tool); balasan format OpenAI (`choices`) juga bisa dibaca

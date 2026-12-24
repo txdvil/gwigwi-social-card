@@ -20,6 +20,8 @@ class GWSC_Admin {
 		add_action( 'admin_post_gwsc_story_now', array( __CLASS__, 'story_now' ) );
 		add_action( 'admin_post_gwsc_queue_clear', array( __CLASS__, 'queue_clear' ) );
 		add_action( 'admin_post_gwsc_resend', array( __CLASS__, 'resend' ) );
+		add_action( 'admin_post_gwsc_zernio_refresh', array( __CLASS__, 'zernio_refresh' ) );
+		add_action( 'admin_post_gwsc_zernio_now', array( __CLASS__, 'zernio_now' ) );
 		add_action( 'admin_post_gwsc_test', array( __CLASS__, 'test_webhook' ) );
 		add_action( 'admin_post_gwsc_regen_secret', array( __CLASS__, 'regen_secret' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
@@ -73,6 +75,23 @@ class GWSC_Admin {
 		$out['cta_box']          = preg_match( '/^\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+\s*$/', (string) ( $in['cta_box'] ?? '' ) ) ? preg_replace( '/\s+/', '', $in['cta_box'] ) : $d['cta_box'];
 		foreach ( array( 'slide_text_bottom', 'slide_zone_top', 'kicker_size' ) as $k ) {
 			$out[ $k ] = isset( $in[ $k ] ) && is_numeric( $in[ $k ] ) ? (int) $in[ $k ] : $d[ $k ];
+		}
+		$zk                 = trim( sanitize_text_field( $in['zernio_key'] ?? '' ) );
+		$out['zernio_key']  = ! empty( $in['zernio_key_clear'] ) ? '' : ( GWSC_Zernio::valid_key( $zk ) ? $zk : (string) $cur['zernio_key'] );
+		if ( '' !== $zk && ! GWSC_Zernio::valid_key( $zk ) ) {
+			add_settings_error( 'gwsc', 'gwsc_zernio_key', 'API key Zernio tidak disimpan: formatnya harus diawali "sk_".' );
+		}
+		$out['pin_via']     = 'zernio' === ( $in['pin_via'] ?? '' ) ? 'zernio' : 'n8n';
+		$out['tt_mode']     = 'draft' === ( $in['tt_mode'] ?? '' ) ? 'draft' : 'direct';
+		$out['tt_music']    = empty( $in['tt_music'] ) ? 0 : 1;
+		$out['tt_comment']  = empty( $in['tt_comment'] ) ? 0 : 1;
+		foreach ( array( 'zernio_tiktok', 'zernio_pinterest', 'zernio_board' ) as $k ) {
+			// Kolom tidak tampil selama daftar akun belum dimuat: pertahankan nilai lama.
+			$out[ $k ] = isset( $in[ $k ] ) ? preg_replace( '/[^A-Za-z0-9]/', '', (string) $in[ $k ] ) : (string) $cur[ $k ];
+		}
+		foreach ( array( 'tt_caption', 'pin_caption' ) as $k ) {
+			$v         = trim( sanitize_textarea_field( $in[ $k ] ?? '' ) );
+			$out[ $k ] = '' !== $v ? $v : $d[ $k ];
 		}
 		$out['story_summary']  = empty( $in['story_summary'] ) ? 0 : 1;
 		$out['story_schedule'] = empty( $in['story_schedule'] ) ? 0 : 1;
@@ -164,7 +183,7 @@ class GWSC_Admin {
 					$rows = array(
 						'Instagram'     => array( 'ig_feed' => 'Feed (post)', 'ig_story' => 'Story (video 9:16)' ),
 						'Facebook Page' => array( 'fb_feed' => 'Feed (post)', 'fb_story' => 'Story (video 9:16)' ),
-						'Lainnya'       => array( 'threads' => 'Threads', 'pinterest' => 'Pinterest' ),
+						'Lainnya'       => array( 'threads' => 'Threads', 'pinterest' => 'Pinterest', 'tiktok' => 'TikTok (foto / carousel, lewat Zernio)' ),
 					);
 					foreach ( $rows as $label => $opts ) :
 						?>
@@ -175,7 +194,10 @@ class GWSC_Admin {
 						</td></tr>
 					<?php endforeach; ?>
 				</table>
-				<p class="description">Pinterest tetap butuh <code>pinterest_board_id</code> di n8n. Story tidak bisa diberi link (batasan API), jadi CTA ada di gambar.</p>
+				<p class="description">Pinterest bisa lewat n8n (butuh <code>pinterest_board_id</code>) atau Zernio, pilih di bagian Zernio di bawah. Story tidak bisa diberi link (batasan API), jadi CTA ada di gambar.</p>
+
+				<h2>Zernio (TikTok &amp; Pinterest)</h2>
+				<?php self::zernio_section( $s, $o ); ?>
 
 				<h2>Carousel listicle</h2>
 				<table class="form-table" role="presentation">
@@ -196,7 +218,7 @@ class GWSC_Admin {
 						judul artikel di atasnya dalam kotak merah (ukuran <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[kicker_size]" value="<?php echo esc_attr( $s['kicker_size'] ); ?>">, maks 2 baris), foto mulai Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[slide_zone_top]" value="<?php echo esc_attr( $s['slide_zone_top'] ); ?>">.</p>
 					</td></tr>
 					<tr><th>Pinterest</th><td>
-						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[pin_carousel]" value="1" <?php checked( $s['pin_carousel'] ); ?>> Listicle jadi carousel pin (maks 5 kartu: sampul + 4 poin pertama)</label><br>
+						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[pin_carousel]" value="1" <?php checked( $s['pin_carousel'] ); ?>> Listicle jadi carousel pin (maks 5 kartu: sampul + 4 poin pertama; hanya lewat n8n)</label><br>
 						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[pin_cta]" value="1" <?php checked( $s['pin_cta'] ); ?>> Ganti tombol sampul untuk Pinterest menjadi</label>
 						<input type="text" class="regular-text" name="<?php echo esc_attr( $o ); ?>[pin_cta_text]" value="<?php echo esc_attr( $s['pin_cta_text'] ); ?>" placeholder="<?php echo esc_attr( GWSC_Plugin::pin_cta_text() ); ?>">
 						<p class="description">Di Pinterest link bisa diklik, jadi "Full story in the bio" diganti. Posisi tombol di overlay (x1,y1,x2,y2): <input type="text" class="code" style="width:150px" name="<?php echo esc_attr( $o ); ?>[cta_box]" value="<?php echo esc_attr( $s['cta_box'] ); ?>"></p>
@@ -377,6 +399,90 @@ class GWSC_Admin {
 		<?php
 	}
 
+	/** Isian Zernio di halaman pengaturan. */
+	private static function zernio_section( $s, $o ) {
+		$key = GWSC_Zernio::key();
+		$err = null;
+		if ( '' !== $key && ! GWSC_Zernio::data() ) {
+			$err = GWSC_Zernio::refresh(); // API key baru: muat daftar akun & board sekali
+		}
+		$const = defined( 'GWSC_ZERNIO_KEY' ) && GWSC_ZERNIO_KEY;
+		$pick  = function ( $name, $rows, $current, $empty ) use ( $o ) {
+			echo '<select name="' . esc_attr( $o . '[' . $name . ']' ) . '"><option value="">' . esc_html( $empty ) . '</option>';
+			$found = '' === $current;
+			foreach ( $rows as $id => $label ) {
+				$found = $found || (string) $id === $current;
+				echo '<option value="' . esc_attr( $id ) . '" ' . selected( (string) $id, $current, false ) . '>' . esc_html( $label ) . '</option>';
+			}
+			if ( ! $found ) {
+				echo '<option value="' . esc_attr( $current ) . '" selected>' . esc_html( $current . ' (tidak ditemukan di Zernio)' ) . '</option>';
+			}
+			echo '</select>';
+		};
+		$accs = function ( $platform ) {
+			$out = array();
+			foreach ( GWSC_Zernio::accounts( $platform ) as $a ) {
+				$out[ $a['id'] ] = $a['name'] . ( $a['reconnect'] ? ' ⚠️ perlu disambungkan ulang' : '' );
+			}
+			return $out;
+		};
+		?>
+		<table class="form-table" role="presentation">
+			<tr><th><label for="gwsc-zk">API key Zernio</label></th><td>
+				<?php if ( $const ) : ?>
+					<p>✅ Diambil dari <code>GWSC_ZERNIO_KEY</code> di wp-config.php.</p>
+				<?php else : ?>
+					<input id="gwsc-zk" type="password" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[zernio_key]" value="" autocomplete="new-password" data-lpignore="true" data-1p-ignore placeholder="<?php echo '' !== $key ? esc_attr( 'tersimpan (…' . substr( $key, -4 ) . ')' ) : 'sk_…'; ?>">
+					<?php if ( '' !== $key ) : ?>
+						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[zernio_key_clear]" value="1"> Hapus key</label>
+					<?php endif; ?>
+					<p class="description">Buat di <a href="https://zernio.com/dashboard/api-keys" target="_blank" rel="noopener">zernio.com → API keys</a>, tempel di sini, lalu Save. Kosongkan untuk memakai key yang sudah tersimpan.</p>
+				<?php endif; ?>
+				<?php if ( is_wp_error( $err ) ) : ?>
+					<p style="color:#b32d2e">❌ <?php echo esc_html( $err->get_error_message() ); ?></p>
+				<?php elseif ( '' !== $key ) : ?>
+					<p>✅ Tersambung: <?php echo count( GWSC_Zernio::accounts( 'tiktok' ) ); ?> akun TikTok, <?php echo count( GWSC_Zernio::accounts( 'pinterest' ) ); ?> akun Pinterest.
+					<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_zernio_refresh' ), 'gwsc_zernio_refresh' ) ); ?>">Muat ulang akun &amp; board</a></p>
+				<?php endif; ?>
+			</td></tr>
+			<tr><th>TikTok</th><td>
+				<?php if ( GWSC_Zernio::data() ) : ?>
+					<p>Akun <?php $pick( 'zernio_tiktok', $accs( 'tiktok' ), GWSC_Zernio::account_id( 'tiktok' ), '— pilih akun —' ); ?></p>
+				<?php endif; ?>
+				<p>Cara posting <select name="<?php echo esc_attr( $o ); ?>[tt_mode]">
+					<option value="direct" <?php selected( $s['tt_mode'], 'direct' ); ?>>Langsung terbit (publik)</option>
+					<option value="draft" <?php selected( $s['tt_mode'], 'draft' ); ?>>Draft ke inbox aplikasi TikTok</option>
+				</select></p>
+				<p><label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[tt_music]" value="1" <?php checked( $s['tt_music'] ); ?>> Musik otomatis dari TikTok</label>
+				&nbsp; <label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[tt_comment]" value="1" <?php checked( $s['tt_comment'] ); ?>> Izinkan komentar</label></p>
+				<p><label for="gwsc-ttc">Caption</label><br><textarea id="gwsc-ttc" rows="5" class="large-text" name="<?php echo esc_attr( $o ); ?>[tt_caption]"><?php echo esc_textarea( $s['tt_caption'] ); ?></textarea></p>
+				<p class="description">Judul artikel otomatis jadi judul post (maks 90 karakter). Listicle jadi carousel foto. TikTok membatasi 15 post foto per 24 jam; kelebihannya ditahan Zernio lalu terbit sendiri. Draft: maks 5 yang belum diselesaikan. Dengan mencentang TikTok, Anda menyetujui artikel diposting otomatis tanpa pratinjau per post.</p>
+			</td></tr>
+			<tr><th>Pinterest</th><td>
+				<p>Kirim lewat <select name="<?php echo esc_attr( $o ); ?>[pin_via]">
+					<option value="n8n" <?php selected( $s['pin_via'], 'n8n' ); ?>>n8n (API Pinterest sendiri)</option>
+					<option value="zernio" <?php selected( $s['pin_via'], 'zernio' ); ?>>Zernio</option>
+				</select></p>
+				<?php
+				if ( GWSC_Zernio::data() ) :
+					$names  = $accs( 'pinterest' );
+					$boards = array();
+					foreach ( GWSC_Zernio::boards() as $b ) {
+						$boards[ $b['id'] ] = $b['name'] . ( $b['secret'] ? ' (rahasia)' : '' ) . ( count( $names ) > 1 && isset( $names[ $b['account'] ] ) ? ' — ' . $names[ $b['account'] ] : '' );
+					}
+					?>
+					<p>Akun <?php $pick( 'zernio_pinterest', $names, GWSC_Zernio::account_id( 'pinterest' ), '— pilih akun —' ); ?>
+					&nbsp; Board <?php $pick( 'zernio_board', $boards, (string) $s['zernio_board'], '— pilih board —' ); ?></p>
+				<?php endif; ?>
+				<p><label for="gwsc-pc">Deskripsi pin</label><br><textarea id="gwsc-pc" rows="3" class="large-text" name="<?php echo esc_attr( $o ); ?>[pin_caption]"><?php echo esc_textarea( $s['pin_caption'] ); ?></textarea></p>
+				<p class="description">Judul pin = judul artikel, link pin = URL artikel. Lewat Zernio satu pin hanya bisa satu gambar (sampul), tanpa carousel pin.</p>
+			</td></tr>
+			<tr><th>Kode untuk caption</th><td><code>{judul}</code> <code>{ringkasan}</code> <code>{hashtag}</code> <code>{situs}</code> <code>{url}</code>
+				<p class="description">{ringkasan} = excerpt / meta description Yoast / awal artikel. {hashtag} = maks 5, dari tag lalu kategori artikel.</p></td></tr>
+		</table>
+		<?php
+	}
+
 	/* ------------------------------------------------------------------ */
 	/* Meta box di editor                                                  */
 	/* ------------------------------------------------------------------ */
@@ -432,6 +538,13 @@ class GWSC_Admin {
 			<?php endif; ?>
 			<p>
 				<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_resend&post_id=' . $post->ID ), 'gwsc_resend_' . $post->ID ) ); ?>" onclick="return confirm('Buat gambar baru & kirim ulang ke semua media sosial?');"><?php echo $sent ? 'Kirim ulang' : 'Kirim sekarang'; ?></a>
+				<?php
+				$zp = array_map( array( 'GWSC_Zernio', 'label' ), array_filter( GWSC_Zernio::PLATFORMS, array( 'GWSC_Zernio', 'wants' ) ) );
+				if ( $zp ) :
+					$zl = implode( ' & ', $zp );
+					?>
+					<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_zernio_now&post_id=' . $post->ID ), 'gwsc_zernio_now_' . $post->ID ) ); ?>" onclick="return confirm('Posting artikel ini ke <?php echo esc_js( $zl ); ?> sekarang?');">Kirim ke <?php echo esc_html( $zl ); ?> saja</a>
+				<?php endif; ?>
 			</p>
 			<p class="description">Simpan (Update) dulu sebelum Preview kalau teks baru diubah.</p>
 		<?php elseif ( ! has_post_thumbnail( $post ) ) : ?>
@@ -451,7 +564,7 @@ class GWSC_Admin {
 				$icons = array( 'success' => '✅', 'sent' => '📤', 'error' => '❌', 'skip' => '⏭️' );
 				foreach ( array_reverse( array_slice( $log, -8 ) ) as $row ) :
 					$icon   = isset( $icons[ $row['status'] ] ) ? $icons[ $row['status'] ] : '•';
-					$labels = array( 'n8n' => 'n8n', 'wordpress' => 'WordPress', 'instagram' => 'Instagram', 'threads' => 'Threads', 'facebook' => 'Facebook', 'pinterest' => 'Pinterest', 'instagram_story' => 'IG Story', 'facebook_story' => 'FB Story' );
+					$labels = array( 'n8n' => 'n8n', 'wordpress' => 'WordPress', 'instagram' => 'Instagram', 'threads' => 'Threads', 'facebook' => 'Facebook', 'pinterest' => 'Pinterest', 'tiktok' => 'TikTok', 'instagram_story' => 'IG Story', 'facebook_story' => 'FB Story' );
 					$label  = isset( $labels[ $row['platform'] ] ) ? $labels[ $row['platform'] ] : ucfirst( $row['platform'] );
 					?>
 					<li style="margin-bottom:4px"><?php echo esc_html( $icon . ' ' . $label ); ?> —
@@ -551,7 +664,7 @@ class GWSC_Admin {
 		nocache_headers();
 		echo '<!doctype html><meta charset="utf-8"><title>Preview carousel</title><body style="margin:0;padding:24px;background:#f0f0f1;font-family:system-ui,sans-serif">';
 		echo '<h2 style="margin-top:0">Preview carousel — ' . esc_html( get_the_title( $post_id ) ) . '</h2>';
-		echo '<p>Slide 1 (sampul) + ' . count( $slides ) . ' slide poin. Pinterest memakai sampul + 4 poin pertama.</p><div style="display:flex;flex-wrap:wrap;gap:16px">';
+		echo '<p>Slide 1 (sampul) + ' . count( $slides ) . ' slide poin. Pinterest memakai sampul + 4 poin pertama (lewat Zernio: sampul saja). TikTok memakai semua slide.</p><div style="display:flex;flex-wrap:wrap;gap:16px">';
 		echo '<figure style="margin:0;width:270px"><img src="' . esc_url( $cover ) . '" style="width:100%;display:block"><figcaption>1. Sampul</figcaption></figure>';
 		foreach ( $slides as $i => $sl ) {
 			echo '<figure style="margin:0;width:270px"><img src="' . esc_url( add_query_arg( 'v', time(), $sl['url'] ) ) . '" style="width:100%;display:block"><figcaption>' . (int) ( $i + 2 ) . '. ' . esc_html( $sl['title'] ) . '</figcaption></figure>';
@@ -585,7 +698,43 @@ class GWSC_Admin {
 		}
 		$r    = GWSC_Plugin::process( $post_id, true );
 		$back = get_edit_post_link( $post_id, 'url' );
-		wp_safe_redirect( add_query_arg( 'gwsc_msg', is_wp_error( $r ) ? rawurlencode( '❌ ' . $r->get_error_message() ) : rawurlencode( '📤 Terkirim ke n8n. Hasil posting akan muncul di kotak Social Card.' ), $back ) );
+		wp_safe_redirect( add_query_arg( 'gwsc_msg', is_wp_error( $r ) ? rawurlencode( '❌ ' . $r->get_error_message() ) : rawurlencode( '📤 Terkirim. Hasil posting akan muncul di kotak Social Card.' ), $back ) );
+		exit;
+	}
+
+	public static function zernio_refresh() {
+		check_admin_referer( 'gwsc_zernio_refresh' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Tidak diizinkan.' );
+		}
+		$r = GWSC_Zernio::refresh();
+		wp_safe_redirect( add_query_arg( 'gwsc_msg', rawurlencode( is_wp_error( $r ) ? '❌ ' . $r->get_error_message() : '✅ Daftar akun & board Zernio diperbarui.' ), admin_url( 'options-general.php?page=gwsc' ) ) );
+		exit;
+	}
+
+	/** Kirim ke TikTok/Pinterest lewat Zernio saja, tanpa mengulang Instagram dkk. */
+	public static function zernio_now() {
+		$post_id = isset( $_GET['post_id'] ) ? absint( $_GET['post_id'] ) : 0;
+		check_admin_referer( 'gwsc_zernio_now_' . $post_id );
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_die( 'Tidak diizinkan.' );
+		}
+		$err = array();
+		if ( 'publish' !== get_post_status( $post_id ) ) {
+			$err[] = 'Artikel belum terbit.';
+		} else {
+			$card = GWSC_Plugin::build_all( $post_id );
+			if ( is_wp_error( $card ) ) {
+				$err[] = $card->get_error_message();
+			} else {
+				foreach ( GWSC_Zernio::dispatch( $post_id, $card, true ) as $p => $r ) {
+					if ( is_wp_error( $r ) ) {
+						$err[] = GWSC_Zernio::label( $p ) . ': ' . $r->get_error_message();
+					}
+				}
+			}
+		}
+		wp_safe_redirect( add_query_arg( 'gwsc_msg', rawurlencode( $err ? '❌ ' . implode( ' | ', $err ) : '📤 Terkirim ke Zernio. Hasilnya muncul di kotak Social Card ±3 menit lagi.' ), get_edit_post_link( $post_id, 'url' ) ) );
 		exit;
 	}
 

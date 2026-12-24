@@ -64,7 +64,19 @@ class GWSC_Plugin {
 				'fb_story'  => 0,
 				'threads'   => 1,
 				'pinterest' => 1,
+				'tiktok'    => 0,
 			),
+			// Zernio (TikTok & Pinterest).
+			'pin_via'          => 'n8n',
+			'zernio_key'       => '',
+			'zernio_tiktok'    => '',
+			'zernio_pinterest' => '',
+			'zernio_board'     => '',
+			'tt_mode'          => 'direct',
+			'tt_music'         => 1,
+			'tt_comment'       => 1,
+			'tt_caption'       => "{ringkasan}\n\nBaca lengkapnya di {situs} (link di bio)\n\n{hashtag}",
+			'pin_caption'      => "{ringkasan}\n\n{hashtag}",
 			// Story 9:16.
 			'story_overlay_id'   => 0,
 			'story_duration'     => 10,
@@ -94,6 +106,16 @@ class GWSC_Plugin {
 			$out[ $k ] = isset( $t[ $k ] ) ? (bool) $t[ $k ] : (bool) $v;
 		}
 		return $out;
+	}
+
+	/** Target yang dikerjakan n8n (tanpa yang dikirim langsung lewat Zernio). */
+	public static function n8n_targets() {
+		$t = self::targets();
+		unset( $t['tiktok'] );
+		if ( 'zernio' === self::get( 'pin_via' ) ) {
+			$t['pinterest'] = false;
+		}
+		return $t;
 	}
 
 	public static function story_enabled() {
@@ -136,11 +158,12 @@ class GWSC_Plugin {
 
 	public static function deactivate() {
 		wp_clear_scheduled_hook( 'gwsc_story_tick' );
+		GWSC_Zernio::deactivate();
 	}
 
-	/** Ada target feed yang aktif? */
+	/** Ada target feed yang dikirim lewat n8n? */
 	public static function feed_enabled() {
-		$t = self::targets();
+		$t = self::n8n_targets();
 		return $t['ig_feed'] || $t['fb_feed'] || $t['threads'] || $t['pinterest'];
 	}
 
@@ -190,21 +213,19 @@ class GWSC_Plugin {
 			}
 		}
 
-		$card = self::build_card( $post_id );
+		// Percobaan ulang ke n8n memakai gambar yang sama: file lama mungkin masih diunduh Zernio.
+		$card = ! $force && get_post_meta( $post_id, '_gwsc_attempts', true ) ? self::existing_card( $post_id ) : null;
+		if ( ! $card ) {
+			$card = self::build_all( $post_id );
+		}
 		if ( is_wp_error( $card ) ) {
 			self::log( $post_id, 'wordpress', 'error', $card->get_error_message() );
 			return $card;
 		}
+		$carousel = $card['carousel'];
 
-		$carousel = array();
-		if ( self::feed_enabled() ) {
-			$carousel = GWSC_Carousel::build( $post_id );
-			if ( is_wp_error( $carousel ) ) {
-				self::log( $post_id, 'wordpress', 'error', 'Carousel gagal dibuat: ' . $carousel->get_error_message() . ' (dikirim sebagai gambar tunggal)' );
-				$carousel = array();
-			}
-		}
-		$card['carousel'] = $carousel;
+		// TikTok / Pinterest lewat Zernio: berdiri sendiri, tidak tergantung n8n.
+		GWSC_Zernio::dispatch( $post_id, $card, $force );
 
 		$story     = null;
 		$scheduled = self::story_enabled() && self::get( 'story_schedule' );
@@ -230,7 +251,13 @@ class GWSC_Plugin {
 			}
 		}
 
-		$targets = self::targets();
+		if ( ! self::feed_enabled() ) {
+			// Semua target feed lewat Zernio (atau tidak ada): n8n tidak perlu dipanggil.
+			update_post_meta( $post_id, '_gwsc_sent', time() );
+			return true;
+		}
+
+		$targets = self::n8n_targets();
 		if ( $scheduled ) {
 			$targets['ig_story'] = false;
 			$targets['fb_story'] = false;
@@ -378,6 +405,40 @@ class GWSC_Plugin {
 		} catch ( Exception $e ) {
 			return new WP_Error( 'gwsc_render', $e->getMessage() );
 		}
+	}
+
+	/** Kartu + slide carousel (kalau ada target yang memakainya). @return array|WP_Error */
+	public static function build_all( $post_id ) {
+		$card = self::build_card( $post_id );
+		if ( is_wp_error( $card ) ) {
+			return $card;
+		}
+		$card['carousel'] = array();
+		if ( self::feed_enabled() || GWSC_Zernio::wants( 'tiktok' ) ) {
+			$slides = GWSC_Carousel::build( $post_id );
+			if ( is_wp_error( $slides ) ) {
+				self::log( $post_id, 'wordpress', 'error', 'Carousel gagal dibuat: ' . $slides->get_error_message() . ' (dikirim sebagai gambar tunggal)' );
+			} else {
+				$card['carousel'] = $slides;
+			}
+		}
+		return $card;
+	}
+
+	/** Kartu yang sudah pernah dibuat, kalau semua filenya masih ada. */
+	private static function existing_card( $post_id ) {
+		$card = get_post_meta( $post_id, '_gwsc_image', true );
+		if ( ! is_array( $card ) || empty( $card['path'] ) || ! file_exists( $card['path'] ) ) {
+			return null;
+		}
+		$slides           = get_post_meta( $post_id, '_gwsc_carousel', true );
+		$card['carousel'] = is_array( $slides ) ? $slides : array();
+		foreach ( $card['carousel'] as $s ) {
+			if ( ! file_exists( $s['path'] ) ) {
+				return null;
+			}
+		}
+		return $card;
 	}
 
 	/** @return array{path:string,url:string,text:string}|WP_Error */
@@ -551,7 +612,7 @@ class GWSC_Plugin {
 			'pin_carousel' => (bool) self::get( 'pin_carousel' ),
 			'story_url'    => $story ? $story['url'] : '',
 			'story_type'   => $story ? $story['type'] : '',
-			'targets'      => null === $targets ? self::targets() : $targets,
+			'targets'      => null === $targets ? self::n8n_targets() : $targets,
 			'site_name'    => get_bloginfo( 'name' ),
 			'callback_url' => rest_url( 'gwigwi-social/v1/result' ),
 		);

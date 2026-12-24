@@ -231,6 +231,25 @@ Lewat router, Claude diminta menjawab dalam JSON biasa (bukan lewat *tool*), kar
 
 ---
 
+## 13. TikTok & Pinterest lewat Zernio
+
+Jalur ini tidak memakai n8n: WordPress mengirim langsung ke [Zernio](https://zernio.com).
+
+1. Di **zernio.com**, sambungkan akun TikTok dan Pinterest (2 akun pertama gratis).
+2. Buka **zernio.com/dashboard/api-keys → Create API key**, lalu salin key-nya (hanya ditampilkan sekali).
+3. Di WordPress **Settings → GwiGwi Social Card → Zernio**, tempel API key, lalu **Save**. Daftar akun dan board dimuat otomatis.
+4. Pilih akun TikTok, akun Pinterest, dan **board** tujuan. Ubah **Pinterest → Kirim lewat** menjadi **Zernio**.
+5. Di **Posting ke mana**, centang **TikTok** (dan **Pinterest**), lalu **Save**.
+6. Uji di satu artikel yang sudah terbit: kotak **Social Card → Kirim ke TikTok & Pinterest saja**. Hasilnya muncul di Riwayat ±3 menit kemudian.
+
+- Kalau Pinterest dipindah ke Zernio, n8n otomatis tidak lagi membuat pin, jadi tidak ada pin ganda.
+- TikTok: maks 15 post foto per 24 jam. Kelebihannya ditahan Zernio lalu terbit sendiri.
+- Pinterest lewat Zernio: satu gambar per pin. Carousel pin hanya lewat n8n.
+- Caption memakai template (bukan AI). Kode: `{judul}` `{ringkasan}` `{hashtag}` `{situs}` `{url}`.
+- API key juga bisa ditaruh di `wp-config.php`: `define( 'GWSC_ZERNIO_KEY', 'sk_...' );`
+
+---
+
 ## Fitur di editor artikel (kotak "Social Card")
 
 - **Teks di gambar**: isi kalau ingin teks berbeda dari judul (misalnya versi lebih pendek atau lebih menarik).
