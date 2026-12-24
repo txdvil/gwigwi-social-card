@@ -73,7 +73,11 @@ class GWSC_Plugin {
 			'zernio_pinterest' => '',
 			'zernio_board'     => '',
 			'tt_mode'          => 'direct',
-			'tt_music'         => 1,
+			'tt_music'         => 1, // v1.13, dibaca GWSC_Zernio::music_mode() kalau tt_music_mode belum diisi
+			'tt_music_mode'    => '',
+			'tt_genre'         => '',
+			'tt_country'       => 'ID',
+			'tt_picks'         => array(),
 			'tt_comment'       => 1,
 			'tt_caption'       => "{ringkasan}\n\nBaca lengkapnya di {situs} (link di bio)\n\n{hashtag}",
 			'pin_caption'      => "{ringkasan}\n\n{hashtag}",

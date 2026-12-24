@@ -15,6 +15,7 @@ class GWSC_Zernio {
 	const API       = 'https://api.zernio.com/v2';
 	const META      = '_gwsc_zernio';
 	const CACHE     = 'gwsc_zernio_data';
+	const SOUNDS    = 'gwsc_zernio_sounds';
 	const PLATFORMS = array( 'tiktok', 'pinterest' );
 
 	/** Jeda (menit) kirim ulang saat Zernio tidak bisa dihubungi. */
@@ -235,6 +236,108 @@ class GWSC_Zernio {
 	}
 
 	/* ------------------------------------------------------------------ */
+	/* Musik TikTok (Commercial Music Library)                             */
+	/* ------------------------------------------------------------------ */
+
+	/** auto = dipilih TikTok, random = acak dari lagu tren, picks = acak dari lagu yang dicentang, none = tanpa musik. */
+	public static function music_mode() {
+		$m = (string) GWSC_Plugin::get( 'tt_music_mode' );
+		if ( in_array( $m, array( 'auto', 'random', 'picks', 'none' ), true ) ) {
+			return $m;
+		}
+		return GWSC_Plugin::get( 'tt_music' ) ? 'auto' : 'none';
+	}
+
+	/**
+	 * 100 lagu tren (disimpan 24 jam). Saat gagal memuat, daftar lama untuk negara yang sama tetap dipakai.
+	 *
+	 * @return array<int,array{id:string,name:string,artist:string,sec:int,genres:string[],preview:string}>|WP_Error
+	 */
+	public static function sounds() {
+		$acc = self::account_id( 'tiktok' );
+		if ( '' === self::key() || '' === $acc ) {
+			return new WP_Error( 'gwsc_zernio_acc', 'Akun TikTok Zernio belum dipilih.' );
+		}
+		$country = (string) GWSC_Plugin::get( 'tt_country' );
+		$c       = get_option( self::SOUNDS, array() );
+		$c       = is_array( $c ) && ( $c['for'] ?? '' ) === $acc . $country ? $c : array();
+		if ( ! empty( $c['rows'] ) && time() - (int) $c['time'] < DAY_IN_SECONDS ) {
+			return $c['rows'];
+		}
+		$r = self::request( 'GET', '/accounts/' . rawurlencode( $acc ) . '/sounds' . ( '' !== $country ? '?countryCode=' . rawurlencode( $country ) : '' ) );
+		if ( is_wp_error( $r ) || empty( $r['data'] ) ) {
+			if ( ! empty( $c['rows'] ) ) {
+				return $c['rows'];
+			}
+			return is_wp_error( $r ) ? $r : new WP_Error( 'gwsc_zernio_sounds', 'Daftar lagu TikTok kosong.' );
+		}
+		$rows = array();
+		foreach ( $r['data'] as $x ) {
+			// ID klip yang dipakai: ID lagu penuh bisa "tidak tersedia" di sebagian negara.
+			if ( empty( $x['clip']['id'] ) ) {
+				continue;
+			}
+			$rows[] = array(
+				'id'      => (string) $x['clip']['id'],
+				'name'    => sanitize_text_field( (string) ( $x['name'] ?? '' ) ),
+				'artist'  => sanitize_text_field( (string) ( $x['artist'] ?? '' ) ),
+				'sec'     => (int) ( $x['clip']['durationSec'] ?? 0 ),
+				'genres'  => array_values( array_map( 'strval', (array) ( $x['genres'] ?? array() ) ) ),
+				'preview' => esc_url_raw( (string) ( $x['clip']['previewUrl'] ?? '' ) ),
+			);
+		}
+		update_option( self::SOUNDS, array( 'for' => $acc . $country, 'time' => time(), 'rows' => $rows ), false );
+		return $rows;
+	}
+
+	/** Lagu tren yang boleh dipilih acak. Tanpa filter genre: lagu anak, lagu rohani, dan yang tak bergenre (sering efek suara) dilewati. */
+	public static function pool( $rows, $genre ) {
+		return array_values(
+			array_filter(
+				$rows,
+				function ( $s ) use ( $genre ) {
+					return '' !== $genre ? in_array( $genre, $s['genres'], true ) : $s['genres'] && ! array_intersect( $s['genres'], array( 'ALL', 'CHILDHOOD', 'DEVOTIONAL' ) );
+				}
+			)
+		);
+	}
+
+	/** Pilih lagu untuk satu post, menghindari yang baru dipakai. @return array{id:string,name:string}|null null = serahkan ke TikTok. */
+	public static function pick_sound() {
+		$mode = self::music_mode();
+		$list = array();
+		if ( 'picks' === $mode ) {
+			foreach ( (array) GWSC_Plugin::get( 'tt_picks' ) as $id => $name ) {
+				$list[] = array( 'id' => (string) $id, 'name' => (string) $name );
+			}
+		} elseif ( 'random' === $mode ) {
+			$rows = self::sounds();
+			if ( ! is_wp_error( $rows ) ) {
+				$pool = self::pool( $rows, (string) GWSC_Plugin::get( 'tt_genre' ) );
+				foreach ( $pool ? $pool : self::pool( $rows, '' ) as $s ) {
+					$list[] = array( 'id' => $s['id'], 'name' => $s['name'] . ' – ' . $s['artist'] );
+				}
+			}
+		}
+		if ( ! $list ) {
+			return null;
+		}
+		$used  = array_map( 'strval', (array) get_option( 'gwsc_zernio_used', array() ) );
+		$avoid = array_slice( $used, 0, min( 20, count( $list ) - 1 ) );
+		$fresh = array_values(
+			array_filter(
+				$list,
+				function ( $s ) use ( $avoid ) {
+					return ! in_array( $s['id'], $avoid, true );
+				}
+			)
+		);
+		$s     = $fresh[ wp_rand( 0, count( $fresh ) - 1 ) ];
+		update_option( 'gwsc_zernio_used', array_slice( array_values( array_unique( array_merge( array( $s['id'] ), $used ) ) ), 0, 20 ), false );
+		return $s;
+	}
+
+	/* ------------------------------------------------------------------ */
 	/* Isi postingan                                                       */
 	/* ------------------------------------------------------------------ */
 
@@ -303,7 +406,7 @@ class GWSC_Zernio {
 	}
 
 	/** Body POST /v2/posts untuk satu platform. */
-	public static function body( $post, $card, $platform ) {
+	public static function body( $post, $card, $platform, $sound = null ) {
 		$title = GWSC_Plugin::clean( get_the_title( $post ) );
 		$image = function ( $url ) {
 			return array( 'type' => 'image', 'url' => $url );
@@ -320,11 +423,15 @@ class GWSC_Zernio {
 				'allowComment'            => (bool) GWSC_Plugin::get( 'tt_comment' ),
 				'photoCoverIndex'         => 0,
 				'description'             => self::fill( GWSC_Plugin::get( 'tt_caption' ), $post, 2000 ),
-				'autoAddMusic'            => (bool) GWSC_Plugin::get( 'tt_music' ),
+				'autoAddMusic'            => 'none' !== self::music_mode(),
 				'contentPreviewConfirmed' => true,
 				'expressConsentGiven'     => true,
 				'draft'                   => 'draft' === GWSC_Plugin::get( 'tt_mode' ),
 			);
+			if ( $sound ) {
+				$opts['autoAddMusic']   = false;
+				$opts['musicSoundInfo'] = array( 'musicSoundId' => $sound['id'] );
+			}
 		} else {
 			// Lewat Zernio satu pin = satu gambar (carousel pin tidak didukung).
 			$media   = array( $image( ! empty( $card['pin_url'] ) ? $card['pin_url'] : $card['url'] ) );
@@ -396,12 +503,14 @@ class GWSC_Zernio {
 			}
 			wp_clear_scheduled_hook( 'gwsc_zernio_send', array( (int) $post_id, $p ) );
 			wp_clear_scheduled_hook( 'gwsc_zernio_check', array( (int) $post_id, $p ) );
+			$sound = 'tiktok' === $p ? self::pick_sound() : null;
 			self::save(
 				$post_id,
 				$p,
 				array(
+					'sound'  => $sound ? $sound['name'] : '',
 					'key'    => wp_generate_uuid4(),
-					'body'   => self::body( $post, $card, $p ),
+					'body'   => self::body( $post, $card, $p, $sound ),
 					'id'     => '',
 					'tries'  => 0,
 					'checks' => 0,
@@ -432,7 +541,7 @@ class GWSC_Zernio {
 			$s['draft'] = ! empty( $s['body']['platforms'][0]['platformOptions']['draft'] );
 			unset( $s['body'] );
 			self::save( $post_id, $platform, $s );
-			GWSC_Plugin::log( $post_id, $platform, 'sent', ( $n > 1 ? 'Carousel ' . $n . ' foto' : 'Gambar' ) . ' dikirim ke Zernio, terbit ±1 menit lagi.' );
+			GWSC_Plugin::log( $post_id, $platform, 'sent', ( $n > 1 ? 'Carousel ' . $n . ' foto' : 'Gambar' ) . ' dikirim ke Zernio, terbit ±1 menit lagi.' . ( ! empty( $s['sound'] ) ? ' Lagu: ' . $s['sound'] : '' ) );
 			if ( '' !== $id ) {
 				self::later( 'gwsc_zernio_check', $post_id, $platform, self::CHECKS[0] );
 			}

@@ -83,7 +83,19 @@ class GWSC_Admin {
 		}
 		$out['pin_via']     = 'zernio' === ( $in['pin_via'] ?? '' ) ? 'zernio' : 'n8n';
 		$out['tt_mode']     = 'draft' === ( $in['tt_mode'] ?? '' ) ? 'draft' : 'direct';
-		$out['tt_music']    = empty( $in['tt_music'] ) ? 0 : 1;
+		$out['tt_music_mode'] = in_array( $in['tt_music_mode'] ?? '', array( 'auto', 'random', 'picks', 'none' ), true ) ? $in['tt_music_mode'] : GWSC_Zernio::music_mode();
+		$out['tt_country']    = isset( $in['tt_country'] ) ? strtoupper( substr( preg_replace( '/[^A-Za-z]/', '', (string) $in['tt_country'] ), 0, 2 ) ) : (string) $cur['tt_country'];
+		$out['tt_country']    = 2 === strlen( $out['tt_country'] ) ? $out['tt_country'] : '';
+		$out['tt_genre']      = isset( $in['tt_genre'] ) ? sanitize_text_field( $in['tt_genre'] ) : (string) $cur['tt_genre'];
+		$out['tt_picks']      = (array) $cur['tt_picks'];
+		if ( isset( $in['tt_picks_form'] ) ) {
+			$known = $out['tt_picks']; // lagu yang sudah keluar dari chart tetap boleh dipertahankan
+			$rows  = GWSC_Zernio::sounds();
+			foreach ( is_wp_error( $rows ) ? array() : $rows as $r ) {
+				$known[ $r['id'] ] = $r['name'] . ' – ' . $r['artist'];
+			}
+			$out['tt_picks'] = array_intersect_key( $known, array_flip( array_map( 'strval', (array) ( $in['tt_picks'] ?? array() ) ) ) );
+		}
 		$out['tt_comment']  = empty( $in['tt_comment'] ) ? 0 : 1;
 		foreach ( array( 'zernio_tiktok', 'zernio_pinterest', 'zernio_board' ) as $k ) {
 			// Kolom tidak tampil selama daftar akun belum dimuat: pertahankan nilai lama.
@@ -453,8 +465,8 @@ class GWSC_Admin {
 					<option value="direct" <?php selected( $s['tt_mode'], 'direct' ); ?>>Langsung terbit (publik)</option>
 					<option value="draft" <?php selected( $s['tt_mode'], 'draft' ); ?>>Draft ke inbox aplikasi TikTok</option>
 				</select></p>
-				<p><label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[tt_music]" value="1" <?php checked( $s['tt_music'] ); ?>> Musik otomatis dari TikTok</label>
-				&nbsp; <label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[tt_comment]" value="1" <?php checked( $s['tt_comment'] ); ?>> Izinkan komentar</label></p>
+				<?php self::music_section( $s, $o ); ?>
+				<p><label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[tt_comment]" value="1" <?php checked( $s['tt_comment'] ); ?>> Izinkan komentar</label></p>
 				<p><label for="gwsc-ttc">Caption</label><br><textarea id="gwsc-ttc" rows="5" class="large-text" name="<?php echo esc_attr( $o ); ?>[tt_caption]"><?php echo esc_textarea( $s['tt_caption'] ); ?></textarea></p>
 				<p class="description">Judul artikel otomatis jadi judul post (maks 90 karakter). Listicle jadi carousel foto. TikTok membatasi 15 post foto per 24 jam; kelebihannya ditahan Zernio lalu terbit sendiri. Draft: maks 5 yang belum diselesaikan. Dengan mencentang TikTok, Anda menyetujui artikel diposting otomatis tanpa pratinjau per post.</p>
 			</td></tr>
@@ -480,6 +492,98 @@ class GWSC_Admin {
 			<tr><th>Kode untuk caption</th><td><code>{judul}</code> <code>{ringkasan}</code> <code>{hashtag}</code> <code>{situs}</code> <code>{url}</code>
 				<p class="description">{ringkasan} = excerpt / meta description Yoast / awal artikel. {hashtag} = maks 5, dari tag lalu kategori artikel.</p></td></tr>
 		</table>
+		<?php
+	}
+
+	/** Pilihan musik TikTok. */
+	private static function music_section( $s, $o ) {
+		$mode = GWSC_Zernio::music_mode();
+		$rows = GWSC_Zernio::data() ? GWSC_Zernio::sounds() : array();
+		$err  = is_wp_error( $rows ) ? $rows->get_error_message() : '';
+		$rows = is_wp_error( $rows ) ? array() : $rows;
+		?>
+		<p>Musik <select id="gwsc-mm" name="<?php echo esc_attr( $o ); ?>[tt_music_mode]">
+			<option value="auto" <?php selected( $mode, 'auto' ); ?>>Otomatis dari TikTok</option>
+			<option value="random" <?php selected( $mode, 'random' ); ?>>Acak dari lagu tren</option>
+			<option value="picks" <?php selected( $mode, 'picks' ); ?>>Acak dari lagu yang saya centang</option>
+			<option value="none" <?php selected( $mode, 'none' ); ?>>Tanpa musik</option>
+		</select></p>
+		<?php if ( $err ) : ?>
+			<p style="color:#b32d2e">❌ Daftar lagu: <?php echo esc_html( $err ); ?></p>
+		<?php elseif ( $rows ) : ?>
+			<?php
+			$genres = array();
+			foreach ( $rows as $r ) {
+				foreach ( $r['genres'] as $g ) {
+					$genres[ $g ] = ( $genres[ $g ] ?? 0 ) + 1;
+				}
+			}
+			unset( $genres['ALL'] );
+			ksort( $genres );
+			if ( '' !== $s['tt_genre'] && ! isset( $genres[ $s['tt_genre'] ] ) ) {
+				$genres[ $s['tt_genre'] ] = 0;
+			}
+			$nice  = function ( $g ) {
+				return ucwords( strtolower( str_replace( '_', ' ', $g ) ), ' /' );
+			};
+			$picks = (array) $s['tt_picks'];
+			$seen  = array();
+			// Yang dicentang tampil paling atas, termasuk yang sudah keluar dari chart.
+			$items = array();
+			foreach ( $rows as $r ) {
+				$r['label']        = $r['name'] . ' – ' . $r['artist'];
+				$seen[ $r['id'] ]  = 1;
+				$items[]           = $r;
+			}
+			foreach ( $picks as $id => $label ) {
+				if ( ! isset( $seen[ $id ] ) ) {
+					$items[] = array( 'id' => (string) $id, 'label' => $label, 'genres' => array(), 'sec' => 0, 'preview' => '' );
+				}
+			}
+			$top   = array_filter(
+				$items,
+				function ( $r ) use ( $picks ) {
+					return isset( $picks[ $r['id'] ] );
+				}
+			);
+			$items = $top + $items;
+			?>
+			<p>Chart negara <input type="text" class="small-text code" maxlength="2" name="<?php echo esc_attr( $o ); ?>[tt_country]" value="<?php echo esc_attr( $s['tt_country'] ); ?>" placeholder="ID">
+			&nbsp; Genre untuk acak <select name="<?php echo esc_attr( $o ); ?>[tt_genre]">
+				<option value="">Semua (tanpa lagu anak, rohani &amp; efek suara)</option>
+				<?php foreach ( $genres as $g => $n ) : ?>
+					<option value="<?php echo esc_attr( $g ); ?>" <?php selected( $s['tt_genre'], $g ); ?>><?php echo esc_html( $nice( $g ) . ' (' . $n . ')' ); ?></option>
+				<?php endforeach; ?>
+			</select></p>
+			<details id="gwsc-songs" <?php echo 'picks' === $mode ? 'open' : ''; ?>><summary style="cursor:pointer">Daftar lagu tren (<?php echo count( $rows ); ?>), <span id="gwsc-songs-n"><?php echo count( $picks ); ?></span> dicentang</summary>
+				<input type="hidden" name="<?php echo esc_attr( $o ); ?>[tt_picks_form]" value="1">
+				<div style="max-height:320px;overflow:auto;background:#fff;border:1px solid #c3c4c7;padding:4px 10px;margin:8px 0">
+					<?php foreach ( $items as $r ) : ?>
+						<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #f0f0f1">
+							<button type="button" class="button button-small gwsc-play" data-src="<?php echo esc_url( $r['preview'] ); ?>" aria-label="<?php echo esc_attr( 'Putar ' . $r['label'] ); ?>" <?php disabled( '' === $r['preview'] ); ?>>▶</button>
+							<label style="flex:1"><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[tt_picks][]" value="<?php echo esc_attr( $r['id'] ); ?>" <?php checked( isset( $picks[ $r['id'] ] ) ); ?>> <?php echo esc_html( $r['label'] ); ?></label>
+							<span style="color:#646970;font-size:12px"><?php echo $r['sec'] ? esc_html( $nice( implode( ', ', array_diff( $r['genres'], array( 'ALL' ) ) ) ) . ' ' . $r['sec'] . ' dtk' ) : 'di luar chart sekarang'; ?></span>
+						</div>
+					<?php endforeach; ?>
+				</div>
+			</details>
+			<p class="description">Lagu berasal dari Commercial Music Library TikTok (boleh dipakai akun bisnis), diperbarui tiap 24 jam. Lagu yang baru dipakai dihindari. Centang beberapa lagu supaya bervariasi, atau satu saja supaya selalu sama. Untuk cara posting Draft, lagu dipilih di aplikasi TikTok.</p>
+			<script>
+			(function(){
+				var box = document.getElementById('gwsc-songs'), a = new Audio(), cur = null;
+				function stop(){ a.pause(); if (cur) { cur.textContent = '▶'; cur = null; } }
+				a.addEventListener('ended', stop);
+				box.addEventListener('click', function(e){
+					var b = e.target.closest('.gwsc-play');
+					if (!b) { return; }
+					var same = b === cur; stop();
+					if (!same) { cur = b; b.textContent = '⏸'; a.src = b.dataset.src; a.play().catch(function(){ if (cur === b) { stop(); } b.textContent = '✕'; b.title = 'Tidak bisa diputar'; }); }
+				});
+				box.addEventListener('change', function(){ document.getElementById('gwsc-songs-n').textContent = box.querySelectorAll('input:checked').length; });
+				document.getElementById('gwsc-mm').addEventListener('change', function(){ if (this.value === 'picks') { box.open = true; } });
+			})();
+			</script>
+		<?php endif; ?>
 		<?php
 	}
 

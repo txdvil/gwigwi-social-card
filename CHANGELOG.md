@@ -1,5 +1,11 @@
 # Changelog — GwiGwi Social Card
 
+## 1.14.0 — 2026-12-24
+- **Pilihan musik TikTok**: otomatis dari TikTok, acak dari lagu tren (bisa per genre), acak dari lagu yang dicentang, atau tanpa musik
+- Daftar 100 lagu tren per negara (bawaan: Indonesia) bisa didengarkan langsung di pengaturan
+- Lagu yang baru dipakai dihindari, dan judul lagunya tercatat di Riwayat
+- Pengaturan "Musik otomatis" dari versi 1.13 tetap berlaku
+
 ## 1.13.0 — 2026-12-24
 - **TikTok**: artikel diposting sebagai foto, listicle sebagai carousel foto, lewat Zernio (zernio.com). Bisa langsung terbit atau masuk sebagai draft ke inbox TikTok
 - **Pinterest lewat Zernio**: alternatif jalur n8n, tanpa app Pinterest sendiri. Pilih board langsung di pengaturan. Satu pin = satu gambar
