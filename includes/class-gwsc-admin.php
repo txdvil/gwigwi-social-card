@@ -1054,7 +1054,7 @@ class GWSC_Admin {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			wp_die( 'Tidak diizinkan.' );
 		}
-		if ( 'publish' === get_post_status( $post_id ) && ( self::tiktok_video() || GWSC_Plugin::story_enabled() ) && GWSC_Background::needed() ) {
+		if ( 'publish' === get_post_status( $post_id ) && GWSC_Background::wants_video() && GWSC_Background::needed() ) {
 			self::to_background( $post_id, 'resend' );
 		}
 		$r    = GWSC_Plugin::process( $post_id, true );
@@ -1083,10 +1083,6 @@ class GWSC_Admin {
 		exit;
 	}
 
-	private static function tiktok_video() {
-		return GWSC_Zernio::wants( 'tiktok' ) && 'photo' !== GWSC_Plugin::get( 'tt_format' );
-	}
-
 	/** Kirim lewat satu jalur saja: Zernio (TikTok/Pinterest) atau Postiz (Instagram/Facebook/Threads). */
 	public static function zernio_now() {
 		$post_id = isset( $_GET['post_id'] ) ? absint( $_GET['post_id'] ) : 0;
@@ -1098,7 +1094,7 @@ class GWSC_Admin {
 		$via = isset( $_GET['via'] ) && 'postiz' === $_GET['via'] ? 'GWSC_Postiz' : 'GWSC_Zernio';
 		if ( 'publish' !== get_post_status( $post_id ) ) {
 			$err[] = 'Artikel belum terbit.';
-		} elseif ( 'GWSC_Zernio' === $via && self::tiktok_video() && GWSC_Background::needed() ) {
+		} elseif ( 'GWSC_Zernio' === $via && GWSC_Background::tiktok_video() && GWSC_Background::needed() ) {
 			self::to_background( $post_id, 'zernio' );
 		} else {
 			$card = GWSC_Plugin::build_all( $post_id );

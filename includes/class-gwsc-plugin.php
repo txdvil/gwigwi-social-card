@@ -231,6 +231,9 @@ class GWSC_Plugin {
 			if ( get_post_meta( $post_id, '_gwsc_sent', true ) ) {
 				return true;
 			}
+			if ( GWSC_Background::wants_video() && GWSC_Background::defer( 'gwsc_process', array( $post_id ) ) ) {
+				return true;
+			}
 			if ( get_post_meta( $post_id, '_gwsc_skip', true ) ) {
 				self::log( $post_id, 'wordpress', 'skip', 'Dilewati: "Jangan posting otomatis" dicentang.' );
 				return true;
@@ -810,8 +813,8 @@ class GWSC_Plugin {
 	/** Dijalankan WP-Cron tiap 5 menit: kirim 1 story kalau sudah waktunya. */
 	public static function story_tick() {
 		$q = self::queue();
-		if ( ! $q ) {
-			return;
+		if ( ! $q || GWSC_Background::wrong_cron() ) {
+			return; // dipanggil lewat web: tunggu giliran cron server supaya hasilnya video
 		}
 		$interval = max( 5, (int) self::get( 'story_interval' ) ) * MINUTE_IN_SECONDS;
 		$last     = (int) get_option( 'gwsc_story_last', 0 );

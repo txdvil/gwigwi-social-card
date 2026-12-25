@@ -28,14 +28,33 @@ class GWSC_Background {
 
 	/** Dicatat tiap 5 menit dari dalam WP-Cron: apakah ffmpeg bisa dijalankan di sana? */
 	public static function record() {
-		update_option(
-			self::STATUS,
-			array(
-				'time' => time(),
-				'path' => GWSC_Story::ffmpeg_path( (string) GWSC_Plugin::get( 'ffmpeg_path' ) ),
-			),
-			false
-		);
+		$path = GWSC_Story::ffmpeg_path( (string) GWSC_Plugin::get( 'ffmpeg_path' ) );
+		if ( '' === $path && '' !== self::cron_ffmpeg() ) {
+			return; // wp-cron.php sedang dipanggil lewat web: jangan timpa catatan dari cron server
+		}
+		update_option( self::STATUS, array( 'time' => time(), 'path' => $path ), false );
+	}
+
+	/** Pengaturan sekarang menghasilkan video (story atau TikTok)? */
+	public static function wants_video() {
+		return GWSC_Plugin::story_enabled() || self::tiktok_video();
+	}
+
+	public static function tiktok_video() {
+		return GWSC_Zernio::wants( 'tiktok' ) && 'photo' !== GWSC_Plugin::get( 'tt_format' );
+	}
+
+	/** wp-cron.php dibuka lewat web (mis. bot) padahal video hanya bisa dibuat cron server? */
+	public static function wrong_cron() {
+		return wp_doing_cron() && self::needed();
+	}
+
+	/** Kembalikan pekerjaan ke jadwal supaya diambil cron server. Tidak berulang selamanya: catatan cron kedaluwarsa dalam 30 menit. */
+	public static function defer( $hook, array $args ) {
+		if ( ! self::wrong_cron() ) {
+			return false;
+		}
+		return wp_next_scheduled( $hook, $args ) || true === wp_schedule_single_event( time() + 30, $hook, $args );
 	}
 
 	/** Path ffmpeg yang terbukti jalan di WP-Cron dalam 30 menit terakhir, atau ''. */
@@ -77,6 +96,9 @@ class GWSC_Background {
 
 	public static function run( $post_id, $task ) {
 		$post_id = (int) $post_id;
+		if ( self::defer( self::HOOK, array( $post_id, (string) $task ) ) ) {
+			return;
+		}
 		if ( 'preview_story' === $task || 'preview_tiktok' === $task ) {
 			$for = 'preview_tiktok' === $task ? 'tiktok' : '';
 			$r   = GWSC_Plugin::build_story( $post_id, true, $for );

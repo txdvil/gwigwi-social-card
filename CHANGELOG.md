@@ -1,5 +1,9 @@
 # Changelog — GwiGwi Social Card
 
+## 1.18.1 — 2026-12-25
+- Featured image **AVIF** (dan HEIC) dibaca lewat Imagick kalau GD di server tidak mendukungnya. Sebelumnya artikelnya gagal diposting
+- `wp-cron.php` yang dibuka lewat web tidak lagi mengubah video menjadi gambar statis: pekerjaannya dikembalikan ke cron server
+
 ## 1.18.0 — 2026-12-25
 - Halaman pengaturan dibagi menjadi **tab**: Umum, Desain, Story & video, Postiz, Zernio, n8n, Update. Save tetap menyimpan semua tab
 - **Kirim otomatis saat artikel terbit** dipindah dari bagian n8n ke tab Umum, karena berlaku untuk semua jalur

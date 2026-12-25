@@ -394,6 +394,9 @@ class GWSC_Renderer {
 	public static function load( $path ) {
 		$data = @file_get_contents( $path );
 		$img  = $data ? @imagecreatefromstring( $data ) : false;
+		if ( ! $img && $data ) {
+			$img = self::load_imagick( $data );
+		}
 		if ( ! $img ) {
 			throw new RuntimeException( 'Featured image tidak bisa dibaca (format tidak didukung server?): ' . basename( $path ) );
 		}
@@ -401,6 +404,28 @@ class GWSC_Renderer {
 			imagepalettetotruecolor( $img );
 		}
 		return $img;
+	}
+
+	/** AVIF/HEIC saat GD di server tidak mendukungnya. Format lain sengaja tidak diteruskan ke ImageMagick. */
+	private static function load_imagick( $data ) {
+		if ( ! class_exists( 'Imagick' ) || ! preg_match( '/^.{4}ftyp(avif|avis|heic|heix|mif1)/s', substr( $data, 0, 12 ) ) ) {
+			return false;
+		}
+		try {
+			$im = new Imagick();
+			$im->readImageBlob( $data );
+			$im->setIteratorIndex( 0 );
+			if ( max( $im->getImageWidth(), $im->getImageHeight() ) > 3000 ) {
+				$im->thumbnailImage( 3000, 3000, true );
+			}
+			$im->setImageFormat( 'png' );
+			$im->setImageCompressionQuality( 10 ); // sementara saja: utamakan cepat
+			$png = $im->getImageBlob();
+			$im->clear();
+			return @imagecreatefromstring( $png );
+		} catch ( Exception $e ) {
+			return false;
+		}
 	}
 
 	/** Tempel foto memenuhi kanvas (crop tengah, seperti object-fit: cover). */
