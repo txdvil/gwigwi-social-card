@@ -1,5 +1,13 @@
 # Changelog — GwiGwi Social Card
 
+## 1.19.0 — 2026-12-25
+- Tab **Log**: status posting semua artikel per media sosial, dengan filter gagal, link ke post, dan riwayat lengkap per artikel
+- Tombol **Coba lagi** untuk satu media sosial saja; yang sudah terbit tidak ikut terkirim. Kiriman yang koneksinya terputus dicek dulu supaya tidak dobel
+- **Musik latar story**: unggah beberapa MP3 di tab Story & video, dipakai bergiliran acak di story Instagram & Facebook. Bisa juga untuk video TikTok (tab Zernio → Musik latar sendiri)
+- **Utas Threads**: artikel listicle di Threads (lewat Postiz) jadi post berantai, satu balasan per poin dengan gambar dan isi singkatnya
+- Hasil yang tidak diketahui sekarang berstatus "Belum diketahui" dengan tombol **Cek lagi**
+- Perbaikan: percobaan otomatis ke n8n setelah "Kirim ulang" gagal sekarang benar-benar jalan
+
 ## 1.18.1 — 2026-12-25
 - Featured image **AVIF** (dan HEIC) dibaca lewat Imagick kalau GD di server tidak mendukungnya. Sebelumnya artikelnya gagal diposting
 - `wp-cron.php` yang dibuka lewat web tidak lagi mengubah video menjadi gambar statis: pekerjaannya dikembalikan ke cron server

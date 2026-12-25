@@ -108,7 +108,9 @@ class GWSC_Background {
 		if ( 'publish' !== get_post_status( $post_id ) ) {
 			return; // artikel ditarik setelah tombol diklik
 		}
-		if ( 'resend' === $task ) {
+		if ( 0 === strpos( $task, 'retry_' ) ) {
+			GWSC_Log::retry( $post_id, substr( $task, 6 ) ); // mencatat hasilnya sendiri
+		} elseif ( 'resend' === $task ) {
 			GWSC_Plugin::process( $post_id, true ); // mencatat errornya sendiri
 		} elseif ( 'story' === $task ) {
 			$r = GWSC_Plugin::send_story_now( $post_id );

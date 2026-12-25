@@ -95,11 +95,12 @@ class GWSC_Admin {
 		foreach ( array( 'postiz_instagram', 'postiz_facebook', 'postiz_threads' ) as $k ) {
 			$out[ $k ] = isset( $in[ $k ] ) ? preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $in[ $k ] ) : (string) $cur[ $k ];
 		}
+		$out['th_chain']   = empty( $in['th_chain'] ) ? 0 : 1;
 		$out['pin_via']     = 'zernio' === ( $in['pin_via'] ?? '' ) ? 'zernio' : 'n8n';
 		$out['tt_format']   = 'photo' === ( $in['tt_format'] ?? '' ) ? 'photo' : 'story';
 		$out['tt_lift']     = isset( $in['tt_lift'] ) && is_numeric( $in['tt_lift'] ) ? max( 0, min( 400, (int) $in['tt_lift'] ) ) : (int) $cur['tt_lift'];
 		$out['tt_mode']     = 'draft' === ( $in['tt_mode'] ?? '' ) ? 'draft' : 'direct';
-		$out['tt_music_mode'] = in_array( $in['tt_music_mode'] ?? '', array( 'auto', 'random', 'picks', 'none' ), true ) ? $in['tt_music_mode'] : GWSC_Zernio::music_mode();
+		$out['tt_music_mode'] = in_array( $in['tt_music_mode'] ?? '', array( 'auto', 'random', 'picks', 'own', 'none' ), true ) ? $in['tt_music_mode'] : GWSC_Zernio::music_mode();
 		$out['tt_country']    = isset( $in['tt_country'] ) ? strtoupper( substr( preg_replace( '/[^A-Za-z]/', '', (string) $in['tt_country'] ), 0, 2 ) ) : (string) $cur['tt_country'];
 		$out['tt_country']    = 2 === strlen( $out['tt_country'] ) ? $out['tt_country'] : '';
 		$out['tt_genre']      = isset( $in['tt_genre'] ) ? sanitize_text_field( $in['tt_genre'] ) : (string) $cur['tt_genre'];
@@ -122,6 +123,9 @@ class GWSC_Admin {
 			$out[ $k ] = '' !== $v ? $v : $d[ $k ];
 		}
 		$out['story_summary']  = empty( $in['story_summary'] ) ? 0 : 1;
+		$out['story_music']        = array_values( array_unique( array_filter( array_map( 'absint', (array) ( $in['story_music'] ?? array() ) ) ) ) );
+		$out['story_music_on']     = empty( $in['story_music_on'] ) ? 0 : 1;
+		$out['story_music_volume'] = max( 5, min( 100, absint( $in['story_music_volume'] ?? 80 ) ) );
 		$out['story_schedule'] = empty( $in['story_schedule'] ) ? 0 : 1;
 		$out['story_interval'] = max( 5, absint( $in['story_interval'] ?? 30 ) );
 		$out['story_hour_start'] = min( 23, absint( $in['story_hour_start'] ?? 7 ) );
@@ -172,6 +176,7 @@ class GWSC_Admin {
 		$o      = GWSC_Plugin::OPT;
 		$issues = GWSC_Renderer::check();
 		$latest = self::latest_post_with_thumb();
+		$fails  = GWSC_Log::fail_count();
 		$ov_url = $s['overlay_id'] ? wp_get_attachment_url( $s['overlay_id'] ) : GWSC_URL . GWSC_Template::overlay( 'feed' );
 		?>
 		<div class="wrap">
@@ -191,8 +196,8 @@ class GWSC_Admin {
 				<?php settings_fields( 'gwsc' ); ?>
 				<input type="hidden" name="<?php echo esc_attr( $o ); ?>[_form]" value="1">
 				<h2 class="nav-tab-wrapper" id="gwsc-tabs" style="display:none">
-					<?php foreach ( array( 'umum' => 'Umum', 'desain' => 'Desain', 'story' => 'Story & video', 'postiz' => 'Postiz', 'zernio' => 'Zernio', 'n8n' => 'n8n', 'update' => 'Update' ) as $k => $l ) : ?>
-						<a class="nav-tab" href="#gwsc-tab-<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $l ); ?></a>
+					<?php foreach ( array( 'umum' => 'Umum', 'log' => 'Log', 'desain' => 'Desain', 'story' => 'Story & video', 'postiz' => 'Postiz', 'zernio' => 'Zernio', 'n8n' => 'n8n', 'update' => 'Update' ) as $k => $l ) : ?>
+						<a class="nav-tab" href="#gwsc-tab-<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $l ); ?><?php if ( 'log' === $k && $fails ) : ?> <span style="background:#d63638;color:#fff;border-radius:9px;padding:1px 7px;font-size:11px"><?php echo (int) $fails; ?></span><?php endif; ?></a>
 					<?php endforeach; ?>
 				</h2>
 				<?php
@@ -240,6 +245,10 @@ class GWSC_Admin {
 				</table>
 				<?php self::routes(); ?>
 				<p class="description">Jalur Instagram, Facebook, dan Threads dipilih di tab Postiz. Jalur Pinterest dipilih di tab Zernio. Story tidak bisa diberi link (batasan API), jadi CTA ada di gambar.</p>
+				</div>
+
+				<div class="gwsc-panel" id="gwsc-tab-log">
+					<?php GWSC_Log::render(); ?>
 				</div>
 
 				<div class="gwsc-panel" id="gwsc-tab-desain">
@@ -395,6 +404,22 @@ class GWSC_Admin {
 						<p class="description">Acak = dipilih otomatis dari 6 gerakan, tetap sama untuk artikel yang sama (preview = hasil posting).</p>
 					</td></tr>
 					<tr><th>Durasi video</th><td><input type="number" min="5" max="30" class="small-text" name="<?php echo esc_attr( $o ); ?>[story_duration]" value="<?php echo esc_attr( $s['story_duration'] ); ?>"> detik</td></tr>
+					<tr><th>Musik latar</th><td>
+						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[story_music_on]" value="1" <?php checked( $s['story_music_on'] ); ?>> Pakai musik di story Instagram &amp; Facebook</label>
+						&nbsp; volume <input type="number" min="5" max="100" class="small-text" name="<?php echo esc_attr( $o ); ?>[story_music_volume]" value="<?php echo esc_attr( $s['story_music_volume'] ); ?>"> %
+						<ul id="gwsc-music" style="margin:8px 0">
+							<?php foreach ( GWSC_Music::tracks() as $mid => $m ) : ?>
+								<li style="display:flex;align-items:center;gap:8px;margin:4px 0">
+									<input type="hidden" name="<?php echo esc_attr( $o ); ?>[story_music][]" value="<?php echo (int) $mid; ?>">
+									<audio controls preload="none" src="<?php echo esc_url( $m['url'] ); ?>" style="height:32px;width:240px"></audio>
+									<span><?php echo esc_html( $m['name'] ); ?></span>
+									<button type="button" class="button-link gwsc-music-del" style="color:#b32d2e">Hapus</button>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+						<button type="button" class="button" id="gwsc-music-add">Tambah musik…</button>
+						<p class="description">Bisa unggah atau pilih beberapa MP3 sekaligus, lalu Save. Lagunya bergiliran acak: semua terpakai dulu sebelum ada yang terulang. Lagu dipotong sesuai durasi video. Untuk TikTok, pilih "Musik latar sendiri" di tab Zernio. Pakai hanya musik yang lisensinya mengizinkan pemakaian berulang di media sosial.</p>
+					</td></tr>
 					<tr><th>Ringkasan berita</th><td>
 						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[story_summary]" value="1" <?php checked( $s['story_summary'] ); ?>> Tampilkan ringkasan di bawah judul</label>
 						&nbsp; ukuran <input type="number" step="0.5" class="small-text" name="<?php echo esc_attr( $o ); ?>[story_summary_size]" value="<?php echo esc_attr( $s['story_summary_size'] ); ?>">
@@ -457,11 +482,13 @@ class GWSC_Admin {
 				tabs.removeClass('nav-tab-active').removeAttr('aria-current');
 				t.addClass('nav-tab-active').attr('aria-current', 'true');
 				$('.gwsc-panel').hide().filter(hash).show();
+				$('#submit').closest('p').toggle(hash !== '#gwsc-tab-log'); // tidak ada yang disimpan di Log
 				try { sessionStorage.setItem(KEY, hash); } catch (e) {}
 			}
 			var last = '';
 			try { last = sessionStorage.getItem(KEY) || ''; } catch (e) {}
-			show(location.hash.indexOf('#gwsc-tab-') === 0 ? location.hash : last);
+			var h = location.hash.replace('#tab-', '#gwsc-tab-'); // bukan id elemen: halaman tidak melompat ke bawah
+			show(h.indexOf('#gwsc-tab-') === 0 ? h : last);
 			tabs.on('click', function(e){ e.preventDefault(); show($(this).attr('href')); });
 			$('.gwsc-goto').on('click', function(e){ e.preventDefault(); show($(this).attr('href')); });
 			// Isian yang ditolak browser di tab tersembunyi: buka tabnya, kalau tidak Save diam saja.
@@ -471,6 +498,11 @@ class GWSC_Admin {
 				opened = true; setTimeout(function(){ opened = false; }, 0);
 				show('#' + $(e.target).closest('.gwsc-panel').attr('id'));
 			}, true);
+			// Sekali klik saja: percobaan bisa berjalan beberapa detik.
+			$('#gwsc-log').on('click', '.gwsc-retry', function(e){
+				if ($(this).data('busy')) { e.preventDefault(); return; }
+				$(this).data('busy', 1).css('opacity', .6).text('Memproses…');
+			});
 			$('#gwsc-secret-show').on('click', function(){
 				var f = $('#gwsc-secret'), hid = f.attr('type') === 'password';
 				f.attr('type', hid ? 'text' : 'password'); $(this).text(hid ? 'Sembunyikan' : 'Tampilkan');
@@ -505,6 +537,24 @@ class GWSC_Admin {
 				});
 				slframe.open();
 			});
+			var mframe;
+			$('#gwsc-music-add').on('click', function(){
+				mframe = mframe || wp.media({ title: 'Pilih musik latar', library: { type: 'audio' }, multiple: 'add' });
+				mframe.off('select').on('select', function(){
+					mframe.state().get('selection').each(function(m){
+						var a = m.toJSON(), name = '<?php echo esc_js( $o ); ?>[story_music][]';
+						if (a.type !== 'audio' || $('#gwsc-music input[value="' + a.id + '"]').length) { return; }
+						$('<li>').css({ display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0' }).append(
+							$('<input type="hidden">').attr('name', name).val(a.id),
+							$('<audio controls preload="none">').attr('src', a.url).css({ height: '32px', width: '240px' }),
+							$('<span>').text(a.title),
+							$('<button type="button" class="button-link gwsc-music-del">').css('color', '#b32d2e').text('Hapus')
+						).appendTo('#gwsc-music');
+					});
+				});
+				mframe.open();
+			});
+			$('#gwsc-music').on('click', '.gwsc-music-del', function(){ $(this).closest('li').remove(); });
 			$('#gwsc-slov-reset').on('click', function(){ $('#gwsc-slov').val(0); $('#gwsc-slov-img').attr('src', '<?php echo esc_js( GWSC_URL . GWSC_Template::overlay( 'slide' ) ); ?>'); });
 			$('#gwsc-sov-reset').on('click', function(){ $('#gwsc-sov').val(0); $('#gwsc-sov-img').attr('src', '<?php echo esc_js( GWSC_URL . GWSC_Template::overlay( 'story' ) ); ?>'); });
 			$('#gwsc-ov-reset').on('click', function(){ $('#gwsc-ov').val(0); $('#gwsc-ov-img').attr('src', '<?php echo esc_js( GWSC_URL . GWSC_Template::overlay( 'feed' ) ); ?>'); });
@@ -602,6 +652,10 @@ class GWSC_Admin {
 					}
 					?>
 					<p><label for="gwsc-c-<?php echo esc_attr( $p ); ?>">Caption</label><br><textarea id="gwsc-c-<?php echo esc_attr( $p ); ?>" rows="<?php echo (int) $x[2]; ?>" class="large-text" name="<?php echo esc_attr( $o ); ?>[<?php echo esc_attr( $x[1] ); ?>]"><?php echo esc_textarea( $s[ $x[1] ] ); ?></textarea></p>
+					<?php if ( 'threads' === $p ) : ?>
+						<p><label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[th_chain]" value="1" <?php checked( $s['th_chain'] ); ?>> Listicle jadi <strong>utas</strong> (post berantai)</label></p>
+						<p class="description">Post pertama: sampul dan caption di atas. Tiap poin jadi balasan berikutnya dengan gambar dan isi singkatnya. Kalau tidak dicentang, listicle jadi carousel. Hanya lewat Postiz.</p>
+					<?php endif; ?>
 				</td></tr>
 			<?php endforeach; ?>
 			<tr><th>Kode untuk caption</th><td><code>{judul}</code> <code>{ringkasan}</code> <code>{hashtag}</code> <code>{situs}</code> <code>{url}</code>
@@ -702,8 +756,14 @@ class GWSC_Admin {
 			<option value="auto" <?php selected( $mode, 'auto' ); ?>>Otomatis dari TikTok</option>
 			<option value="random" <?php selected( $mode, 'random' ); ?>>Acak dari lagu tren</option>
 			<option value="picks" <?php selected( $mode, 'picks' ); ?>>Acak dari lagu yang saya centang</option>
+			<option value="own" <?php selected( $mode, 'own' ); ?>>Musik latar sendiri (tab Story &amp; video)</option>
 			<option value="none" <?php selected( $mode, 'none' ); ?>>Tanpa musik</option>
 		</select></p>
+		<?php if ( 'own' === $mode && 'photo' === $s['tt_format'] ) : ?>
+			<p class="description">Musik sendiri hanya untuk format video. Post foto memakai musik otomatis dari TikTok.</p>
+		<?php elseif ( 'own' === $mode && ! GWSC_Music::tracks() ) : ?>
+			<p style="color:#b32d2e">⚠️ Belum ada musik di tab Story &amp; video, jadi video TikTok terbit tanpa suara.</p>
+		<?php endif; ?>
 		<?php if ( $err ) : ?>
 			<p style="color:#b32d2e">❌ Daftar lagu: <?php echo esc_html( $err ); ?></p>
 		<?php elseif ( $rows ) : ?>
@@ -871,11 +931,10 @@ class GWSC_Admin {
 			<p><strong>Riwayat</strong></p>
 			<ul style="margin:0;font-size:12px">
 				<?php
-				$icons = array( 'success' => '✅', 'sent' => '📤', 'error' => '❌', 'skip' => '⏭️' );
+				$icons = array( 'success' => '✅', 'sent' => '📤', 'error' => '❌', 'unknown' => '❓', 'skip' => '⏭️' );
 				foreach ( array_reverse( array_slice( $log, -8 ) ) as $row ) :
 					$icon   = isset( $icons[ $row['status'] ] ) ? $icons[ $row['status'] ] : '•';
-					$labels = array( 'n8n' => 'n8n', 'wordpress' => 'WordPress', 'instagram' => 'Instagram', 'threads' => 'Threads', 'facebook' => 'Facebook', 'pinterest' => 'Pinterest', 'tiktok' => 'TikTok', 'instagram_story' => 'IG Story', 'facebook_story' => 'FB Story' );
-					$label  = isset( $labels[ $row['platform'] ] ) ? $labels[ $row['platform'] ] : ucfirst( $row['platform'] );
+					$label = GWSC_Log::label( $row['platform'] );
 					?>
 					<li style="margin-bottom:4px"><?php echo esc_html( $icon . ' ' . $label ); ?> —
 						<?php echo esc_html( $row['message'] ); ?>

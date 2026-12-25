@@ -299,23 +299,32 @@ class GWSC_Postiz {
 	 *
 	 * @return array<string,true|WP_Error>
 	 */
-	public static function dispatch( $post_id, $card, $force = false ) {
+	public static function dispatch( $post_id, $card, $force = false, $only = '' ) {
 		$files = array( $card['path'] );
 		foreach ( ! empty( $card['carousel'] ) ? $card['carousel'] : array() as $s ) {
 			$files[] = $s['path'];
 		}
-		return self::start( $post_id, self::FEED, array_slice( $files, 0, 20 ), $force );
+		$chain = array();
+		if ( GWSC_Plugin::get( 'th_chain' ) ) {
+			foreach ( ! empty( $card['carousel'] ) ? $card['carousel'] : array() as $s ) {
+				$chain[] = array( 'file' => $s['path'], 'text' => mb_substr( trim( $s['title'] . "\n\n" . ( $s['text'] ?? '' ) ), 0, 490 ) );
+			}
+		}
+		return self::start( $post_id, self::FEED, array_slice( $files, 0, 20 ), $force, $only, $chain );
 	}
 
 	/** Kirim story (hasil GWSC_Plugin::build_story). @return array<string,true|WP_Error> */
-	public static function dispatch_story( $post_id, $story, $force = false ) {
-		return self::start( $post_id, self::STORY, array( $story['path'] ), $force );
+	public static function dispatch_story( $post_id, $story, $force = false, $only = '' ) {
+		return self::start( $post_id, self::STORY, array( $story['path'] ), $force, $only );
 	}
 
-	private static function start( $post_id, $channels, $files, $force ) {
+	private static function start( $post_id, $channels, $files, $force, $only = '', $chain = array() ) {
 		$post = get_post( $post_id );
 		$out  = array();
 		foreach ( self::wanted( $channels ) as $c ) {
+			if ( '' !== $only && $only !== $c ) {
+				continue;
+			}
 			if ( ! $force && self::state( $post_id, $c ) ) {
 				continue; // sudah dikirim (mis. proses diulang karena n8n gagal)
 			}
@@ -328,13 +337,15 @@ class GWSC_Postiz {
 			wp_clear_scheduled_hook( 'gwsc_postiz_send', array( (int) $post_id, $c ) );
 			wp_clear_scheduled_hook( 'gwsc_postiz_check', array( (int) $post_id, $c ) );
 			$tpl = self::CHANNELS[ $c ][3];
+			$th  = 'threads' === $c ? $chain : array(); // listicle di Threads: utas, satu balasan per poin
 			self::save(
 				$post_id,
 				$c,
 				array(
 					'account' => self::account_id( $c ),
 					'text'    => $tpl ? GWSC_Zernio::fill( GWSC_Plugin::get( $tpl ), $post, self::CHANNELS[ $c ][4] ) : '',
-					'files'   => $files,
+					'files'   => $th ? array_slice( $files, 0, 1 ) : $files,
+					'chain'   => $th,
 					'id'      => '',
 					'tries'   => 0,
 					'checks'  => 0,
@@ -373,6 +384,14 @@ class GWSC_Postiz {
 			}
 			$media[] = $m;
 		}
+		$value = array( array( 'content' => '' !== $s['text'] ? self::html( $s['text'] ) : '', 'image' => $media ) );
+		foreach ( ! empty( $s['chain'] ) ? $s['chain'] : array() as $x ) {
+			$m = self::upload( $post_id, $x['file'] );
+			if ( is_wp_error( $m ) ) {
+				return self::failed( $post_id, $channel, $s, $m );
+			}
+			$value[] = array( 'content' => self::html( $x['text'] ), 'image' => array( $m ) );
+		}
 
 		$body = array(
 			'type'      => 'now',
@@ -382,7 +401,7 @@ class GWSC_Postiz {
 			'posts'     => array(
 				array(
 					'integration' => array( 'id' => $s['account'] ),
-					'value'       => array( array( 'content' => '' !== $s['text'] ? self::html( $s['text'] ) : '', 'image' => $media ) ),
+					'value'       => $value,
 					'settings'    => self::settings( $channel ),
 				),
 			),
@@ -404,6 +423,7 @@ class GWSC_Postiz {
 	private static function sent( $post_id, $channel, $s, $id ) {
 		$n    = count( $s['files'] );
 		$what = preg_match( '/\.mp4$/i', $s['files'][0] ) ? 'Video' : ( $n > 1 ? 'Carousel ' . $n . ' foto' : 'Gambar' );
+		$what = ! empty( $s['chain'] ) ? 'Utas ' . ( count( $s['chain'] ) + 1 ) . ' post' : $what;
 		$s    = array( 'account' => $s['account'], 'id' => $id, 'time' => time(), 'checks' => 0 );
 		if ( '' === $id ) {
 			$s['done'] = 1;
@@ -455,6 +475,39 @@ class GWSC_Postiz {
 		return null;
 	}
 
+	/** Lanjutkan kiriman yang terputus. Kalau ternyata sudah masuk ke Postiz, tidak dikirim lagi. null = buat kiriman baru. */
+	public static function resume( $post_id, $channel ) {
+		$s = self::state( $post_id, $channel );
+		if ( ! $s || ! empty( $s['id'] ) || empty( $s['files'] ) ) {
+			return null;
+		}
+		wp_clear_scheduled_hook( 'gwsc_postiz_send', array( (int) $post_id, $channel ) );
+		if ( ! empty( $s['unsure'] ) ) {
+			$found = self::find( $s, (int) $s['unsure'] );
+			if ( is_wp_error( $found ) ) {
+				$s['tries'] = count( self::RETRY ); // jangan jadwalkan lagi: pengguna mencoba manual
+				return self::failed( $post_id, $channel, $s, $found );
+			}
+			if ( $found ) {
+				return self::sent( $post_id, $channel, $s, (string) $found['id'] );
+			}
+		}
+		return null; // pasti belum masuk: kirim baru dengan akun, caption, dan gambar terbaru
+	}
+
+	/** Baca lagi hasil yang belum diketahui. false = tidak ada kiriman yang bisa dicek. */
+	public static function recheck( $post_id, $channel ) {
+		$s = self::state( $post_id, $channel );
+		if ( empty( $s['id'] ) ) {
+			return false;
+		}
+		unset( $s['done'] );
+		$s['checks'] = 0;
+		self::save( $post_id, $channel, $s );
+		self::check( $post_id, $channel );
+		return true;
+	}
+
 	/** Baca hasil posting dari Postiz lalu tulis ke Riwayat. */
 	public static function check( $post_id, $channel ) {
 		$s = self::state( $post_id, $channel );
@@ -483,7 +536,7 @@ class GWSC_Postiz {
 				self::later( 'gwsc_postiz_check', $post_id, $channel, self::CHECKS[ $s['checks'] ] );
 			} else {
 				$s['done'] = 1;
-				GWSC_Plugin::log( $post_id, $channel, 'error', 'Hasil belum diketahui. Cek kalender Postiz.' );
+				GWSC_Plugin::log( $post_id, $channel, 'unknown', 'Hasil belum diketahui. Cek kalender Postiz.' );
 			}
 		}
 		self::save( $post_id, $channel, $s );

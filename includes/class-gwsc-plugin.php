@@ -78,6 +78,7 @@ class GWSC_Plugin {
 			'postiz_threads'   => '',
 			'ig_caption'       => "{judul}\n\n{ringkasan}\n\nBaca selengkapnya di {situs} (link di bio)\n\n{hashtag}",
 			'fb_caption'       => "{judul}\n\n{ringkasan}\n\nBaca selengkapnya: {url}\n\n{hashtag}",
+			'th_chain'         => 1, // listicle di Threads (lewat Postiz) jadi utas
 			'th_caption'       => "{judul}\n\n{ringkasan}\n\n{url}",
 			'zernio_key'       => '',
 			'zernio_tiktok'    => '',
@@ -88,6 +89,9 @@ class GWSC_Plugin {
 			'tt_lift'          => 280,
 			'tt_music'         => 1, // v1.13, dibaca GWSC_Zernio::music_mode() kalau tt_music_mode belum diisi
 			'tt_music_mode'    => '',
+			'story_music'        => array(), // ID audio di Media Library
+			'story_music_on'     => 1,
+			'story_music_volume' => 80,
 			'tt_genre'         => '',
 			'tt_country'       => 'ID',
 			'tt_picks'         => array(),
@@ -222,12 +226,12 @@ class GWSC_Plugin {
 	 *
 	 * @return true|WP_Error
 	 */
-	public static function process( $post_id, $force = false ) {
+	public static function process( $post_id, $force = false, $manual = false ) {
 		$post = get_post( $post_id );
 		if ( ! $post || 'publish' !== $post->post_status ) {
 			return new WP_Error( 'gwsc_not_published', 'Artikel belum terbit.' );
 		}
-		if ( ! $force ) {
+		if ( ! $force && ! $manual ) {
 			if ( get_post_meta( $post_id, '_gwsc_sent', true ) ) {
 				return true;
 			}
@@ -261,8 +265,12 @@ class GWSC_Plugin {
 			if ( $force ) {
 				GWSC_Postiz::forget_story( $post_id ); // supaya antrean mengirim ulang
 			}
-			$pos = self::enqueue_story( $post_id );
-			self::log( $post_id, 'wordpress', 'sent', 'Story masuk antrean (urutan #' . $pos . ', perkiraan ' . wp_date( 'j M H:i', self::estimate_time( $pos ) ) . ').' );
+			// Percobaan ulang n8n: story yang sudah diantre atau sudah terkirim tidak diantre lagi.
+			$again = ( $manual || get_post_meta( $post_id, '_gwsc_attempts', true ) ) && ! $force;
+			if ( ! $again ) {
+				$pos = self::enqueue_story( $post_id );
+				self::log( $post_id, 'wordpress', 'sent', 'Story masuk antrean (urutan #' . $pos . ', perkiraan ' . wp_date( 'j M H:i', self::estimate_time( $pos ) ) . ').' );
+			}
 			if ( ! self::feed_enabled() ) {
 				update_post_meta( $post_id, '_gwsc_sent', time() );
 				return true;
@@ -304,12 +312,13 @@ class GWSC_Plugin {
 			$attempts = (int) get_post_meta( $post_id, '_gwsc_attempts', true );
 			if ( $attempts < count( $delays ) ) {
 				update_post_meta( $post_id, '_gwsc_attempts', $attempts + 1 );
+				delete_post_meta( $post_id, '_gwsc_sent' ); // sisa kiriman lama membuat percobaan otomatis setelah Kirim ulang terlewat
 				wp_clear_scheduled_hook( 'gwsc_process', array( $post_id ) );
 				wp_schedule_single_event( time() + $delays[ $attempts ] * MINUTE_IN_SECONDS, 'gwsc_process', array( $post_id ) );
 				self::log( $post_id, 'n8n', 'error', $sent->get_error_message() . ' — dicoba lagi otomatis dalam ' . $delays[ $attempts ] . ' menit.' );
 			} else {
 				delete_post_meta( $post_id, '_gwsc_attempts' );
-				self::log( $post_id, 'n8n', 'error', $sent->get_error_message() . ' — sudah 3x dicoba ulang, klik "Kirim ulang" manual.' );
+				self::log( $post_id, 'n8n', 'error', $sent->get_error_message() . ' — sudah 3x dicoba ulang, klik Coba lagi di tab Log.' );
 			}
 			return $sent;
 		}
@@ -477,6 +486,22 @@ class GWSC_Plugin {
 		return $card;
 	}
 
+	/** Kartu untuk mengulang satu media sosial: gambar yang baru dibuat dipakai lagi, karena mungkin masih diambil media sosial lain. */
+	public static function card_for_retry( $post_id ) {
+		$card = self::existing_card( $post_id );
+		$busy = false;
+		foreach ( array( 'gwsc_postiz_send', 'gwsc_zernio_send' ) as $hook ) {
+			foreach ( array_merge( GWSC_Postiz::FEED, GWSC_Zernio::PLATFORMS ) as $p ) {
+				$busy = $busy || wp_next_scheduled( $hook, array( (int) $post_id, $p ) );
+			}
+		}
+		$made = $card ? (int) filemtime( $card['path'] ) : 0;
+		if ( $card && ( $busy || ( $made > time() - HOUR_IN_SECONDS && $made >= (int) get_post_modified_time( 'U', true, $post_id ) ) ) ) {
+			return $card;
+		}
+		return self::build_all( $post_id );
+	}
+
 	/** @return array{path:string,url:string,text:string}|WP_Error */
 	public static function build_card( $post_id ) {
 		$post = get_post( $post_id );
@@ -603,7 +628,22 @@ class GWSC_Plugin {
 			$ffmpeg = GWSC_Story::ffmpeg_path( (string) self::get( 'ffmpeg_path' ) );
 			if ( $ffmpeg ) {
 				$name = $base . '.mp4';
-				GWSC_Story::render_video( $p, $ffmpeg, trailingslashit( $dir ) . $name, (int) self::get( 'story_duration' ) );
+				$song = GWSC_Music::next( $for, $preview );
+				if ( $song ) {
+					$p['music'] = array( 'path' => $song['path'], 'volume' => GWSC_Music::volume() );
+				}
+				try {
+					GWSC_Story::render_video( $p, $ffmpeg, trailingslashit( $dir ) . $name, (int) self::get( 'story_duration' ) );
+				} catch ( RuntimeException $e ) {
+					if ( ! $song ) {
+						throw $e;
+					}
+					unset( $p['music'] ); // file lagu rusak: story tetap dibuat, tanpa musik
+					GWSC_Story::render_video( $p, $ffmpeg, trailingslashit( $dir ) . $name, (int) self::get( 'story_duration' ) );
+					if ( ! $preview ) {
+						self::log( $post_id, 'wordpress', 'sent', 'Lagu "' . $song['name'] . '" tidak bisa dipakai, videonya dibuat tanpa musik.' );
+					}
+				}
 				$type = 'video';
 			} else {
 				$name = $base . '.jpg';
@@ -727,9 +767,9 @@ class GWSC_Plugin {
 	}
 
 	/** Kirim story saja lewat n8n (tanpa feed & tanpa caption AI). */
-	public static function send_story_only( $post_id, $story ) {
+	public static function send_story_only( $post_id, $story, $targets = null, $log = true ) {
 		$post = get_post( $post_id );
-		$t    = self::n8n_targets();
+		$t    = null === $targets ? self::n8n_targets() : $targets;
 		$img  = get_post_meta( $post_id, '_gwsc_image', true );
 		$body = array(
 			'event'        => 'story_only',
@@ -752,6 +792,9 @@ class GWSC_Plugin {
 			'callback_url' => rest_url( 'gwigwi-social/v1/result' ),
 		);
 		$r = self::post_webhook( $body );
+		if ( ! $log ) {
+			return $r;
+		}
 		if ( is_wp_error( $r ) ) {
 			self::log( $post_id, 'n8n', 'error', 'Story gagal dikirim: ' . $r->get_error_message() );
 		} else {
@@ -872,7 +915,9 @@ class GWSC_Plugin {
 			'message'  => $message,
 			'url'      => $url,
 		);
-		update_post_meta( $post_id, '_gwsc_log', array_slice( $log, -20 ) );
+		$log = array_slice( $log, -60 );
+		update_post_meta( $post_id, '_gwsc_log', wp_slash( $log ) );
+		GWSC_Log::index( $post_id, $log );
 	}
 
 	public static function register_rest() {

@@ -366,7 +366,7 @@ class GWSC_Story {
 		}
 	}
 
-	/** Render video MP4 dari lapisan hasil prepare(). Hemat memori: tiap gambar didekode sekali. */
+	/** Render video MP4 dari lapisan hasil prepare(). Hemat memori: tiap gambar didekode sekali. $p['music'] (opsional): path & volume. */
 	public static function render_video( array $p, $ffmpeg, $out, $duration = 10 ) {
 		$d   = max( 5, min( 30, (int) $duration ) );
 		$dir = $p['dir'];
@@ -381,7 +381,10 @@ class GWSC_Story {
 			$inputs[] = '-threads 1 -i ' . escapeshellarg( $f );
 		}
 		$audio_idx = count( $inputs );
-		$inputs[]  = '-f lavfi -t ' . $d . ' -i anullsrc=r=44100:cl=stereo';
+		$music     = ! empty( $p['music']['path'] ) ? $p['music'] : null;
+		$inputs[]  = $music
+			? '-stream_loop -1 -t ' . ( $d + 1 ) . ' -i ' . escapeshellarg( $music['path'] ) // diulang kalau lagunya lebih pendek
+			: '-f lavfi -t ' . $d . ' -i anullsrc=r=44100:cl=stereo';
 
 		// Satu gambar diam -> aliran video D detik @30fps.
 		$still = function ( $i, $label, $extra = '' ) use ( $d ) {
@@ -406,6 +409,14 @@ class GWSC_Story {
 		$fo   = $d - 0.5;
 		$fg[] = "[{$last}]format=yuv420p,fade=t=out:st={$fo}:d=0.5[v]";
 
+		$amap = $audio_idx . ':a';
+		if ( $music ) {
+			// Kenyaringan disamakan antar lagu, lalu volume pilihan pengguna, naik & turun halus.
+			$fg[] = "[{$audio_idx}:a:0]aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100,volume=" . number_format( (float) $music['volume'], 2, '.', '' )
+				. ",atrim=duration={$d},afade=t=in:st=0:d=0.3,afade=t=out:st=" . ( $d - 1.2 ) . ':d=1.2[aud]';
+			$amap = '"[aud]"';
+		}
+
 		$prefix = '';
 		$tmo    = array();
 		@exec( 'command -v timeout 2>/dev/null', $tmo );
@@ -416,9 +427,9 @@ class GWSC_Story {
 		// MALLOC_ARENA_MAX: cegah tiap thread memesan blok memori besar (penting di server dengan batas memori proses, mis. LiteSpeed).
 		$cmd = 'MALLOC_ARENA_MAX=2 ' . $prefix . escapeshellarg( $ffmpeg ) . ' -y -loglevel error -filter_threads 1 -filter_complex_threads 1 ' . implode( ' ', $inputs )
 			. ' -filter_complex ' . escapeshellarg( implode( ';', $fg ) )
-			. ' -map "[v]" -map ' . $audio_idx . ':a -t ' . $d
+			. ' -map "[v]" -map ' . $amap . ' -t ' . $d
 			. ' -c:v libx264 -preset veryfast -crf 21 -threads 1 -x264-params lookahead-threads=1:sliced-threads=0:rc-lookahead=10:ref=2 -r 30 -pix_fmt yuv420p'
-			. ' -c:a aac -b:a 64k -movflags +faststart ' . escapeshellarg( $out ) . ' 2>&1';
+			. ' -c:a aac -b:a ' . ( $music ? '128k' : '64k' ) . ' -movflags +faststart ' . escapeshellarg( $out ) . ' 2>&1';
 
 		$log  = array();
 		$code = 1;

@@ -77,6 +77,7 @@ class GWSC_Carousel {
 				'title'  => $h['text'],
 				'img'    => $src,
 				'img_id' => $id,
+				'text'   => self::summary( $section ),
 			);
 		}
 		return count( $items ) >= 2 ? $items : array();
@@ -85,6 +86,24 @@ class GWSC_Carousel {
 	public static function text( $html ) {
 		$s = html_entity_decode( strip_tags( (string) $html ), ENT_QUOTES, 'UTF-8' );
 		return trim( preg_replace( '/\s+/u', ' ', $s ) );
+	}
+
+	/** Isi singkat satu poin: kalimat utuh dari paragrafnya, maks $max karakter. */
+	public static function summary( $html, $max = 380 ) {
+		$html = preg_replace( '#<(figure|figcaption|script|style|table|h[1-6]|iframe|blockquote|noscript)\b[^>]*>.*?</\1>#is', ' ', (string) $html );
+		$html = preg_replace( '#\[/?[a-z][^\]]*\]#i', ' ', $html ); // shortcode
+		$text = self::text( preg_replace( '#</(p|li|div)>|<br\s*/?>#i', ' ', $html ) );
+		if ( mb_strlen( $text ) <= $max ) {
+			return $text;
+		}
+		$out = '';
+		foreach ( preg_split( '/(?<=[.!?])\s+/u', $text ) as $s ) {
+			if ( mb_strlen( $out . ' ' . $s ) > $max ) {
+				break;
+			}
+			$out = trim( $out . ' ' . $s );
+		}
+		return mb_strlen( $out ) >= 60 ? $out : preg_replace( '/\s+\S*$/u', '', mb_substr( $text, 0, $max - 1 ) ) . '…';
 	}
 
 	/** @return array{0:string,1:int} src & ID attachment (0 kalau tidak diketahui). */
@@ -255,10 +274,11 @@ class GWSC_Carousel {
 				'path'  => trailingslashit( $dir ) . $name,
 				'url'   => trailingslashit( $up['baseurl'] ) . 'gwigwi-social/' . $name,
 				'title' => $item['title'],
+				'text'  => $item['text'],
 			);
 		}
 		if ( ! $preview ) {
-			update_post_meta( $post_id, '_gwsc_carousel', $slides );
+			update_post_meta( $post_id, '_gwsc_carousel', wp_slash( $slides ) );
 		}
 		return $slides;
 	}

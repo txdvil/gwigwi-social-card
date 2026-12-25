@@ -237,7 +237,7 @@ class GWSC_Zernio {
 	/** auto = dipilih TikTok, random = acak dari lagu tren, picks = acak dari lagu yang dicentang, none = tanpa musik. */
 	public static function music_mode() {
 		$m = (string) GWSC_Plugin::get( 'tt_music_mode' );
-		if ( in_array( $m, array( 'auto', 'random', 'picks', 'none' ), true ) ) {
+		if ( in_array( $m, array( 'auto', 'random', 'picks', 'own', 'none' ), true ) ) {
 			return $m;
 		}
 		return GWSC_Plugin::get( 'tt_music' ) ? 'auto' : 'none';
@@ -511,12 +511,12 @@ class GWSC_Zernio {
 	 * @param bool $force true = kirim lagi walau sudah pernah (tombol Kirim ulang).
 	 * @return array<string,true|WP_Error>
 	 */
-	public static function dispatch( $post_id, $card, $force = false ) {
+	public static function dispatch( $post_id, $card, $force = false, $only = '' ) {
 		$post = get_post( $post_id );
 		$out  = array();
 		// Pinterest dulu: render video TikTok butuh waktu.
 		foreach ( array_reverse( self::PLATFORMS ) as $p ) {
-			if ( ! self::wants( $p ) || ( ! $force && self::state( $post_id, $p ) ) ) {
+			if ( ( '' !== $only && $only !== $p ) || ! self::wants( $p ) || ( ! $force && self::state( $post_id, $p ) ) ) {
 				continue; // tidak aktif, atau sudah dikirim (mis. proses diulang karena n8n gagal)
 			}
 			$ok = self::ready( $p );
@@ -546,6 +546,7 @@ class GWSC_Zernio {
 				array(
 					'sound'  => $sound ? $sound['name'] : '',
 					'key'    => wp_generate_uuid4(),
+					'time'   => time(),
 					'body'   => self::body( $post, $c, $p, $sound, $video ),
 					'id'     => '',
 					'tries'  => 0,
@@ -592,12 +593,40 @@ class GWSC_Zernio {
 			self::later( 'gwsc_zernio_send', $post_id, $platform, $wait );
 			GWSC_Plugin::log( $post_id, $platform, 'error', $r->get_error_message() . ' — dicoba lagi otomatis dalam ' . $wait . ' menit.' );
 		} else {
-			unset( $s['body'] );
+			if ( empty( $data['retry'] ) ) {
+				unset( $s['body'] ); // ditolak; kalau hanya putus koneksi, disimpan supaya bisa dilanjutkan dengan kunci yang sama
+			}
 			$s['failed'] = 1;
 			self::save( $post_id, $platform, $s );
 			GWSC_Plugin::log( $post_id, $platform, 'error', $r->get_error_message() );
 		}
 		return $r;
+	}
+
+	/** Lanjutkan kiriman yang terputus dengan Idempotency-Key yang sama. null = tidak ada, buat kiriman baru. */
+	public static function resume( $post_id, $platform ) {
+		$s = self::state( $post_id, $platform );
+		if ( ! $s || empty( $s['body'] ) || ! empty( $s['id'] ) || time() - (int) ( $s['time'] ?? 0 ) > 12 * HOUR_IN_SECONDS ) {
+			return null;
+		}
+		wp_clear_scheduled_hook( 'gwsc_zernio_send', array( (int) $post_id, $platform ) );
+		unset( $s['failed'] );
+		$s['tries'] = 0;
+		self::save( $post_id, $platform, $s );
+		return self::attempt( $post_id, $platform );
+	}
+
+	/** Baca lagi hasil yang belum diketahui. false = tidak ada kiriman yang bisa dicek. */
+	public static function recheck( $post_id, $platform ) {
+		$s = self::state( $post_id, $platform );
+		if ( empty( $s['id'] ) ) {
+			return false;
+		}
+		unset( $s['done'] );
+		$s['checks'] = 0;
+		self::save( $post_id, $platform, $s );
+		self::check( $post_id, $platform );
+		return true;
 	}
 
 	/** Baca hasil posting dari Zernio lalu tulis ke Riwayat. */
@@ -646,7 +675,7 @@ class GWSC_Zernio {
 			self::later( 'gwsc_zernio_check', $post_id, $platform, self::CHECKS[ $s['checks'] ] );
 		} else {
 			$s['done'] = 1;
-			GWSC_Plugin::log( $post_id, $platform, 'error', 'Hasil belum diketahui. Cek di zernio.com/dashboard.' );
+			GWSC_Plugin::log( $post_id, $platform, 'unknown', 'Hasil belum diketahui. Cek di zernio.com/dashboard.' );
 		}
 		self::save( $post_id, $platform, $s );
 	}
