@@ -285,9 +285,12 @@ class GWSC_Admin {
 					<tr><th>Status ffmpeg</th><td>
 						<?php if ( $ff ) : ?>
 							<span style="color:#008a20">✅ Ditemukan (<code><?php echo esc_html( $ff ); ?></code>), story dibuat sebagai <strong>video</strong>.</span>
+						<?php elseif ( GWSC_Background::cron_ffmpeg() ) : ?>
+							<span style="color:#008a20">✅ Jalan lewat cron server (<code><?php echo esc_html( GWSC_Background::cron_ffmpeg() ); ?></code>), story dibuat sebagai <strong>video</strong>.</span>
+							<p class="description">exec() mati di PHP web dan itu tidak masalah. Tombol kirim dan preview diproses di latar belakang, mulai sekitar 1 menit setelah diklik.</p>
 						<?php else : ?>
 							<span style="color:#b32d2e">⚠️ ffmpeg tidak ditemukan / fungsi exec() dimatikan, story dibuat sebagai <strong>gambar statis</strong>.</span>
-							<p class="description">Pasang di server: <code>apt install ffmpeg</code>, lalu isi path di bawah kalau tidak terdeteksi otomatis.</p>
+							<p class="description">Pasang di server: <code>apt install ffmpeg</code>, lalu isi path di bawah kalau tidak terdeteksi otomatis. Kalau exec() sengaja dimatikan di PHP web, jalankan <code>wp-cron.php</code> lewat cron server (PHP CLI). Status ini berubah sendiri paling lama ±5 menit setelah cron jalan.</p>
 						<?php endif; ?>
 						<p>Path ffmpeg (opsional) <input type="text" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[ffmpeg_path]" value="<?php echo esc_attr( $s['ffmpeg_path'] ); ?>" placeholder="/usr/bin/ffmpeg"></p>
 					</td></tr>
@@ -830,15 +833,59 @@ class GWSC_Admin {
 	/* Aksi                                                                */
 	/* ------------------------------------------------------------------ */
 
+	/** Teruskan tombol manual ke WP-Cron (PHP web tidak bisa menjalankan ffmpeg), lalu kembali ke editor. */
+	private static function to_background( $post_id, $task ) {
+		$r = GWSC_Background::queue( $post_id, $task );
+		wp_safe_redirect( add_query_arg( 'gwsc_msg', rawurlencode( is_wp_error( $r ) ? '❌ ' . $r->get_error_message() : '⏳ Video dibuat di latar belakang lalu dikirim, mulai ±1 menit lagi. Hasilnya muncul di kotak Social Card.' ), get_edit_post_link( $post_id, 'url' ) ) );
+		exit;
+	}
+
+	/** Halaman tunggu preview video yang dibuat WP-Cron. */
+	private static function preview_wait( $post_id, $for ) {
+		$start = isset( $_GET['wait'] ) ? absint( $_GET['wait'] ) : 0; // phpcs:ignore -- nonce dicek pemanggil
+		$err   = '';
+		if ( ! $start ) {
+			$start = time();
+			$r     = GWSC_Background::queue_preview( $post_id, $for );
+			$err   = is_wp_error( $r ) ? $r->get_error_message() : '';
+		} else {
+			$r = GWSC_Background::preview_result( $post_id, $for );
+			if ( $r && ! empty( $r['url'] ) ) {
+				wp_redirect( add_query_arg( 'v', time(), $r['url'] ) ); // phpcs:ignore
+				exit;
+			}
+			$err = $r ? (string) $r['error'] : ( time() - $start > 5 * MINUTE_IN_SECONDS ? 'Belum selesai setelah 5 menit. Pastikan cron server yang menjalankan wp-cron.php masih aktif.' : '' );
+		}
+		if ( $err ) {
+			wp_die( esc_html( $err ) );
+		}
+		$url = add_query_arg(
+			array(
+				'action'   => 'gwsc_preview_story',
+				'post_id'  => $post_id,
+				'for'      => $for,
+				'wait'     => $start,
+				'_wpnonce' => wp_create_nonce( 'gwsc_preview_story_' . $post_id ),
+			),
+			admin_url( 'admin-post.php' )
+		);
+		nocache_headers();
+		echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="5;url=' . esc_attr( $url ) . '"><title>Membuat preview…</title>';
+		echo '<body style="margin:0;padding:15vh 24px;background:#f0f0f1;font-family:system-ui,sans-serif;text-align:center"><h2>⏳ Membuat video preview…</h2><p>Biasanya 1–2 menit. Halaman ini memuat ulang sendiri dan menampilkan videonya kalau sudah jadi.</p></body>';
+		exit;
+	}
+
 	public static function story_now() {
 		$post_id = isset( $_GET['post_id'] ) ? absint( $_GET['post_id'] ) : 0;
 		check_admin_referer( 'gwsc_story_now_' . $post_id );
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			wp_die( 'Tidak diizinkan.' );
 		}
-		GWSC_Plugin::dequeue_story( $post_id );
-		$story = GWSC_Plugin::build_story( $post_id );
-		$r     = is_wp_error( $story ) ? $story : GWSC_Plugin::deliver_story( $post_id, $story, true );
+		if ( 'publish' === get_post_status( $post_id ) && GWSC_Background::needed() ) {
+			GWSC_Plugin::dequeue_story( $post_id ); // jangan sampai antrean ikut mengirimnya
+			self::to_background( $post_id, 'story' );
+		}
+		$r = GWSC_Plugin::send_story_now( $post_id );
 		wp_safe_redirect( add_query_arg( 'gwsc_msg', rawurlencode( is_wp_error( $r ) ? '❌ ' . $r->get_error_message() : '📤 Story dikirim.' ), get_edit_post_link( $post_id, 'url' ) ) );
 		exit;
 	}
@@ -862,7 +909,11 @@ class GWSC_Admin {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			wp_die( 'Tidak diizinkan.' );
 		}
-		$story = GWSC_Plugin::build_story( $post_id, true, isset( $_GET['for'] ) && 'tiktok' === $_GET['for'] ? 'tiktok' : '' );
+		$for = isset( $_GET['for'] ) && 'tiktok' === $_GET['for'] ? 'tiktok' : '';
+		if ( isset( $_GET['wait'] ) || GWSC_Background::needed() ) {
+			self::preview_wait( $post_id, $for );
+		}
+		$story = GWSC_Plugin::build_story( $post_id, true, $for );
 		if ( is_wp_error( $story ) ) {
 			wp_die( esc_html( $story->get_error_message() ) );
 		}
@@ -919,6 +970,9 @@ class GWSC_Admin {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			wp_die( 'Tidak diizinkan.' );
 		}
+		if ( 'publish' === get_post_status( $post_id ) && ( self::tiktok_video() || GWSC_Plugin::story_enabled() ) && GWSC_Background::needed() ) {
+			self::to_background( $post_id, 'resend' );
+		}
 		$r    = GWSC_Plugin::process( $post_id, true );
 		$back = get_edit_post_link( $post_id, 'url' );
 		wp_safe_redirect( add_query_arg( 'gwsc_msg', is_wp_error( $r ) ? rawurlencode( '❌ ' . $r->get_error_message() ) : rawurlencode( '📤 Terkirim. Hasil posting akan muncul di kotak Social Card.' ), $back ) );
@@ -945,6 +999,10 @@ class GWSC_Admin {
 		exit;
 	}
 
+	private static function tiktok_video() {
+		return GWSC_Zernio::wants( 'tiktok' ) && 'photo' !== GWSC_Plugin::get( 'tt_format' );
+	}
+
 	/** Kirim lewat satu jalur saja: Zernio (TikTok/Pinterest) atau Postiz (Instagram/Facebook/Threads). */
 	public static function zernio_now() {
 		$post_id = isset( $_GET['post_id'] ) ? absint( $_GET['post_id'] ) : 0;
@@ -956,6 +1014,8 @@ class GWSC_Admin {
 		$via = isset( $_GET['via'] ) && 'postiz' === $_GET['via'] ? 'GWSC_Postiz' : 'GWSC_Zernio';
 		if ( 'publish' !== get_post_status( $post_id ) ) {
 			$err[] = 'Artikel belum terbit.';
+		} elseif ( 'GWSC_Zernio' === $via && self::tiktok_video() && GWSC_Background::needed() ) {
+			self::to_background( $post_id, 'zernio' );
 		} else {
 			$card = GWSC_Plugin::build_all( $post_id );
 			if ( is_wp_error( $card ) ) {

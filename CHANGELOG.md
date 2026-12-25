@@ -1,5 +1,10 @@
 # Changelog — GwiGwi Social Card
 
+## 1.17.1 — 2026-12-25
+- Server yang mematikan `exec()` di PHP web: tombol **Kirim ulang**, **Kirim story sekarang**, **Kirim ke TikTok**, dan **Preview** video sekarang diproses lewat WP-Cron (PHP CLI), jadi hasilnya tetap video
+- Status ffmpeg di pengaturan memeriksa kondisi cron yang sebenarnya, jadi tidak lagi menampilkan peringatan keliru
+- Server yang ffmpeg-nya sudah jalan di PHP web tidak berubah
+
 ## 1.17.0 — 2026-12-25
 - **Pilihan template desain per website** (dropdown di pengaturan): GwiGwi, **Ryokotomo**, dan **TodayKpop**. Kalau belum dipilih, ditentukan dari domain
 - Template Ryokotomo (merah) dan TodayKpop (biru): logo di tengah atas, judul kapital di kotak warna per baris, ringkasan kecil di bawahnya. Berlaku untuk feed, slide carousel, story, dan video TikTok

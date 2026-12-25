@@ -182,6 +182,7 @@ class GWSC_Plugin {
 		wp_clear_scheduled_hook( 'gwsc_story_tick' );
 		GWSC_Zernio::deactivate();
 		GWSC_Postiz::deactivate();
+		GWSC_Background::deactivate();
 	}
 
 	/** Ada target feed yang dikirim lewat n8n? */
@@ -713,6 +714,13 @@ class GWSC_Plugin {
 		// Postiz punya percobaan ulang sendiri: antrean tidak perlu mengulang, tombol manual menampilkan errornya.
 		$err = $force ? array_values( array_filter( $res, 'is_wp_error' ) ) : array();
 		return $err ? $err[0] : true;
+	}
+
+	/** Tombol "Kirim story sekarang". @return true|WP_Error */
+	public static function send_story_now( $post_id ) {
+		self::dequeue_story( $post_id );
+		$story = self::build_story( $post_id );
+		return is_wp_error( $story ) ? $story : self::deliver_story( $post_id, $story, true );
 	}
 
 	/** Kirim story saja lewat n8n (tanpa feed & tanpa caption AI). */
