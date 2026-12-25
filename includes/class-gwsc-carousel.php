@@ -184,7 +184,7 @@ class GWSC_Carousel {
 				return $p;
 			}
 		}
-		return GWSC_DIR . 'assets/overlay-slide.png';
+		return GWSC_DIR . GWSC_Template::overlay( 'slide' );
 	}
 
 	/** Render satu slide (GD image). */
@@ -196,7 +196,7 @@ class GWSC_Carousel {
 			GWSC_DIR . 'assets/fonts/OpenSauceSans-Medium.ttf',
 			$title,
 			$kicker,
-			GWSC_Plugin::get()
+			GWSC_Template::options( GWSC_Plugin::get(), 'feed' )
 		);
 	}
 

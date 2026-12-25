@@ -26,6 +26,7 @@ class GWSC_Plugin {
 			'webhook_url'   => 'https://n8n.thomm.my.id/webhook/gwigwi-social',
 			'secret'        => '',
 			'post_types'    => array( 'post' ),
+			'template'      => '', // kosong = ditebak dari domain
 			'overlay_id'    => 0,
 			'font'          => 'OpenSauceSans-Bold.ttf',
 			'font_size'     => 44,
@@ -327,7 +328,7 @@ class GWSC_Plugin {
 				return $p;
 			}
 		}
-		return GWSC_DIR . 'assets/overlay.png';
+		return GWSC_DIR . GWSC_Template::overlay( 'feed' );
 	}
 
 	public static function pin_cta_text() {
@@ -418,8 +419,9 @@ class GWSC_Plugin {
 		if ( ! $photo || ! is_readable( $photo ) ) {
 			return new WP_Error( 'gwsc_no_thumb', 'Artikel tidak punya featured image.' );
 		}
-		$s = self::get();
-		if ( $pinterest ) {
+		$s            = GWSC_Template::options( self::get(), 'feed' );
+		$s['summary'] = self::excerpt( $post );
+		if ( $pinterest && GWSC_Template::has_cta() ) {
 			$s['cta'] = array(
 				'text' => self::pin_cta_text(),
 				'box'  => array_map( 'intval', explode( ',', (string) $s['cta_box'] ) ),
@@ -510,7 +512,7 @@ class GWSC_Plugin {
 
 		// Sampul khusus Pinterest: tombol "Baca di gwigwi.com" (link di Pinterest bisa diklik).
 		$t = self::targets();
-		if ( $t['pinterest'] && self::get( 'pin_cta' ) ) {
+		if ( $t['pinterest'] && self::get( 'pin_cta' ) && GWSC_Template::has_cta() ) {
 			$pin = self::render_image( $post, true );
 			if ( ! is_wp_error( $pin ) ) {
 				$pname = str_replace( '.jpg', '-pin.jpg', $name );
@@ -533,11 +535,11 @@ class GWSC_Plugin {
 				return $p;
 			}
 		}
-		return GWSC_DIR . 'assets/overlay-story.png';
+		return GWSC_DIR . GWSC_Template::overlay( 'story' );
 	}
 
 	public static function story_options() {
-		$s                  = self::get();
+		$s                  = GWSC_Template::options( self::get(), 'story' );
 		$s['line_height']   = 1.09;
 		$s['min_font_size'] = max( (float) $s['min_font_size'], 36 );
 		return $s;
@@ -550,7 +552,7 @@ class GWSC_Plugin {
 
 		$s['lift']              = $lift;
 		$s['story_title_y']     = (int) $s['story_title_y'] - $lift;
-		$s['story_text_bottom'] = (int) $s['story_text_bottom'] - $lift - ( $lift ? 30 : 0 );
+		$s['story_text_bottom'] = (int) $s['story_text_bottom'] - $lift - ( $lift && 'label' !== ( $s['style'] ?? '' ) ? 30 : 0 ); // jarak ke tombol merah di overlay GwiGwi
 		$s['story_zone_bottom'] = max( (int) $s['story_zone_top'] + 300, (int) $s['story_zone_bottom'] - $lift );
 		if ( $lift ) {
 			$s['max_width'] = min( (int) $s['max_width'], 820 );

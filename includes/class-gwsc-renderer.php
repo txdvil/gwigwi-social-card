@@ -42,10 +42,148 @@ class GWSC_Renderer {
 			throw new RuntimeException( 'File font tidak ditemukan: ' . basename( $font ) );
 		}
 
+		if ( isset( $o['style'] ) && 'label' === $o['style'] ) {
+			return self::render_label( $photo, $overlay, $font, $text, isset( $o['summary'] ) ? $o['summary'] : '', $o );
+		}
+
 		$canvas = self::base_canvas( $photo, $o );
 		self::apply_overlay( $canvas, $overlay, isset( $o['cta'] ) ? $o['cta'] : null );
 		self::draw_text( $canvas, $font, $text, $o );
 
+		return $canvas;
+	}
+
+	/* ---- Gaya "label": rata tengah, judul kapital di kotak warna per baris, ringkasan di bawahnya ---- */
+
+	/** Lebar teks dengan jarak antar huruf. */
+	public static function spaced_width( $font, $size, $s, $track ) {
+		return self::width( $font, $size, $s ) + max( 0, mb_strlen( $s ) - 1 ) * $track;
+	}
+
+	/** Tulis teks rata tengah dengan jarak antar huruf. */
+	private static function spaced_text( $img, $font, $size, $s, $track, $cx, $baseline, $color ) {
+		$x0 = $cx - self::spaced_width( $font, $size, $s, $track ) / 2;
+		$n  = mb_strlen( $s );
+		for ( $i = 0; $i < $n; $i++ ) {
+			$ch = mb_substr( $s, $i, 1 );
+			if ( ' ' === $ch ) {
+				continue;
+			}
+			// Posisi = lebar awalan (termasuk kerning) dikurangi lebar huruf itu sendiri.
+			$pre = imagettfbbox( $size, 0, $font, mb_substr( $s, 0, $i + 1 ) );
+			$own = imagettfbbox( $size, 0, $font, $ch );
+			imagettftext( $img, $size, 0, (int) round( $x0 + $pre[2] - $own[2] + $i * $track ), (int) round( $baseline ), $color, $font, $ch );
+		}
+	}
+
+	private static function wrap_spaced( $font, $size, $text, $track, $max_w ) {
+		$lines = array();
+		$cur   = '';
+		foreach ( preg_split( '/\s+/u', trim( (string) $text ), -1, PREG_SPLIT_NO_EMPTY ) as $w ) {
+			$try = '' === $cur ? $w : $cur . ' ' . $w;
+			if ( '' !== $cur && self::spaced_width( $font, $size, $try, $track ) > $max_w ) {
+				$lines[] = $cur;
+				$cur     = $w;
+			} else {
+				$cur = $try;
+			}
+		}
+		if ( '' !== $cur ) {
+			$lines[] = $cur;
+		}
+		return $lines;
+	}
+
+	private static function clamp_spaced( $font, $size, array $lines, $track, $max_w, $max_l ) {
+		if ( count( $lines ) <= $max_l ) {
+			return $lines;
+		}
+		$lines = array_slice( $lines, 0, $max_l );
+		$last  = $lines[ $max_l - 1 ];
+		while ( '' !== $last && self::spaced_width( $font, $size, $last . '…', $track ) > $max_w ) {
+			$cut  = mb_strrpos( $last, ' ' );
+			$last = false === $cut ? mb_substr( $last, 0, -1 ) : mb_substr( $last, 0, $cut );
+		}
+		$lines[ $max_l - 1 ] = rtrim( $last, ' ,.;:-' ) . '…';
+		return $lines;
+	}
+
+	/** Tata letak judul berkotak. @return array lines, size, track, box (tinggi kotak), pitch, h (tinggi total) */
+	public static function label_layout( $font, $text, array $o ) {
+		$text  = mb_strtoupper( trim( (string) $text ), 'UTF-8' );
+		$size  = (float) $o['label_size'];
+		$base  = $size;
+		$max_w = (int) $o['max_width'] - 24;
+		$max_l = (int) $o['label_lines'];
+		do {
+			$track = (float) $o['label_track'] * $size / $base;
+			$lines = self::wrap_spaced( $font, $size, $text, $track, $max_w );
+		} while ( count( $lines ) > $max_l && --$size >= (float) $o['label_min'] );
+		$size  = max( $size, (float) $o['label_min'] );
+		$lines = self::clamp_spaced( $font, $size, $lines, $track, $max_w, $max_l );
+		$box   = (int) round( $size * 96 / 72 * 1.34 );
+		$pitch = $box + 10;
+		return array( 'lines' => $lines, 'size' => $size, 'track' => $track, 'box' => $box, 'pitch' => $pitch, 'h' => $lines ? count( $lines ) * $pitch - 10 : 0 );
+	}
+
+	public static function draw_label( $img, $font, array $l, $y, array $o ) {
+		list( $r, $g, $b ) = self::hex( $o['label_bg'] );
+		$bg  = imagecolorallocate( $img, $r, $g, $b );
+		$fg  = imagecolorallocate( $img, 255, 255, 255 );
+		$cx  = imagesx( $img ) / 2;
+		$cap = self::cap( $font, $l['size'] );
+		foreach ( $l['lines'] as $i => $line ) {
+			$top = (int) round( $y + $i * $l['pitch'] );
+			$w   = self::spaced_width( $font, $l['size'], $line, $l['track'] );
+			imagefilledrectangle( $img, (int) round( $cx - $w / 2 - 12 ), $top, (int) round( $cx + $w / 2 + 12 ), $top + $l['box'] - 1, $bg );
+			self::spaced_text( $img, $font, $l['size'], $line, $l['track'], $cx, $top + ( $l['box'] + $cap ) / 2, $fg );
+		}
+	}
+
+	/** Tata letak ringkasan rata tengah. */
+	public static function summary_layout( $font, $text, $size, $track, $max_w, $max_l ) {
+		$lines = $max_l > 0 ? self::clamp_spaced( $font, $size, self::wrap_spaced( $font, $size, $text, $track, $max_w ), $track, $max_w, $max_l ) : array();
+		$pitch = $size * 96 / 72 * 1.38;
+		$cap   = self::cap( $font, $size );
+		return array( 'lines' => $lines, 'size' => $size, 'track' => $track, 'pitch' => $pitch, 'cap' => $cap, 'h' => $lines ? $cap + ( count( $lines ) - 1 ) * $pitch : 0 );
+	}
+
+	/** $y = atas huruf kapital baris pertama. */
+	public static function draw_summary( $img, $font, array $l, $y ) {
+		$fg = imagecolorallocate( $img, 255, 255, 255 );
+		foreach ( $l['lines'] as $i => $line ) {
+			self::spaced_text( $img, $font, $l['size'], $line, $l['track'], imagesx( $img ) / 2, $y + $l['cap'] + $i * $l['pitch'], $fg );
+		}
+	}
+
+	/** Kartu feed / slide gaya label. $kicker (slide): judul artikel kecil di atas judul poin. */
+	private static function render_label( $photo, $overlay, $font, $title, $summary, array $o, $kicker = '' ) {
+		$reg    = dirname( $font ) . '/OpenSauceSans-Regular.ttf';
+		$reg    = is_readable( $reg ) ? $reg : $font;
+		$l      = self::label_layout( $font, $title, $o );
+		$s      = self::summary_layout( $reg, $summary, (float) $o['summary_size'], (float) $o['summary_track'], (int) $o['max_width'] - 90, (int) $o['summary_lines'] );
+		$k      = self::summary_layout( $reg, $kicker, (float) $o['summary_size'], (float) $o['summary_track'], (int) $o['max_width'], 2 );
+		$bottom = (int) $o['text_bottom'];
+		$sy     = $bottom - $s['h'];
+		$ly     = ( $s['lines'] ? $sy - 36 : $bottom ) - $l['h'];
+		$ky     = $ly - 30 - $k['h'];
+		$top    = $k['lines'] ? $ky - 14 : $ly;
+
+		$o['zone_bottom'] = max( (int) $o['zone_top'] + 300, (int) round( $top - 24 ) );
+		$o['text_y']      = (int) round( $top );
+		$canvas           = self::base_canvas( $photo, $o );
+		self::apply_overlay( $canvas, $overlay );
+		if ( $k['lines'] ) {
+			// Pelat gelap tipis supaya terbaca di atas foto terang.
+			$w = 0;
+			foreach ( $k['lines'] as $line ) {
+				$w = max( $w, self::spaced_width( $reg, $k['size'], $line, $k['track'] ) );
+			}
+			imagefilledrectangle( $canvas, (int) ( self::W / 2 - $w / 2 - 16 ), (int) $ky - 14, (int) ( self::W / 2 + $w / 2 + 16 ), (int) ( $ky + $k['h'] ) + 14, imagecolorallocatealpha( $canvas, 0, 0, 0, 50 ) );
+			self::draw_summary( $canvas, $reg, $k, $ky );
+		}
+		self::draw_label( $canvas, $font, $l, $ly, $o );
+		self::draw_summary( $canvas, $reg, $s, $sy );
 		return $canvas;
 	}
 
@@ -177,6 +315,9 @@ class GWSC_Renderer {
 		$issues = self::check();
 		if ( $issues ) {
 			throw new RuntimeException( implode( ' ', $issues ) );
+		}
+		if ( isset( $o['style'] ) && 'label' === $o['style'] ) {
+			return self::render_label( $photo, $overlay, $font, $title, '', $o, $kicker );
 		}
 		$o['line_height'] = isset( $o['slide_line_height'] ) ? (float) $o['slide_line_height'] : 1.09;
 

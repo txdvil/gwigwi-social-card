@@ -1,5 +1,9 @@
 # Changelog — GwiGwi Social Card
 
+## 1.17.0 — 2026-12-25
+- **Pilihan template desain per website** (dropdown di pengaturan): GwiGwi, **Ryokotomo**, dan **TodayKpop**. Kalau belum dipilih, ditentukan dari domain
+- Template Ryokotomo (merah) dan TodayKpop (biru): logo di tengah atas, judul kapital di kotak warna per baris, ringkasan kecil di bawahnya. Berlaku untuk feed, slide carousel, story, dan video TikTok
+
 ## 1.16.0 — 2026-12-25
 - **Instagram, Facebook Page & Threads lewat Postiz** (self-hosted), termasuk carousel dan story, sebagai pengganti n8n. Website lain bisa memakai plugin ini tanpa n8n
 - Akun Postiz dipilih dari daftar, dengan template caption sendiri untuk tiap platform

@@ -252,6 +252,40 @@ class GWSC_Story {
 		imagecopy( $still, $ov, 0, 0, 0, 0, self::W, self::H );
 		imagedestroy( $ov );
 
+		// Gaya label (rata tengah): lapisan selebar kanvas, jadi x = 0.
+		if ( isset( $o['style'] ) && 'label' === $o['style'] ) {
+			$layer = function ( $h ) {
+				$i = imagecreatetruecolor( self::W, max( 1, (int) ceil( $h ) ) );
+				imagealphablending( $i, false );
+				imagesavealpha( $i, true );
+				imagefill( $i, 0, 0, imagecolorallocatealpha( $i, 0, 0, 0, 127 ) );
+				imagealphablending( $i, true );
+				return $i;
+			};
+			$l     = GWSC_Renderer::label_layout( $font_bold, $title, $o );
+			$ty    = (int) $o['story_title_y'];
+			$t_img = $layer( $l['h'] );
+			GWSC_Renderer::draw_label( $t_img, $font_bold, $l, 0, $o );
+			imagepng( $t_img, $dir . '/title.png', 3 );
+			imagecopy( $still, $t_img, 0, $ty, 0, 0, self::W, imagesy( $t_img ) );
+			imagedestroy( $t_img );
+
+			$sy   = (int) round( $ty + $l['h'] + 36 );
+			$size = (float) $o['story_summary_size'];
+			$room = (int) floor( ( (int) $o['story_text_bottom'] - $sy - $size ) / ( $size * 96 / 72 * 1.38 ) ) + 1;
+			$s    = GWSC_Renderer::summary_layout( $font_reg, $summary, $size, (float) $o['summary_track'], (int) $o['max_width'] - 60, empty( $o['story_summary'] ) ? 0 : max( 0, min( 4, $room ) ) );
+			if ( $s['lines'] ) {
+				$s_img = $layer( $s['h'] + $size );
+				GWSC_Renderer::draw_summary( $s_img, $font_reg, $s, 2 );
+				imagepng( $s_img, $dir . '/summary.png', 3 );
+				imagecopy( $still, $s_img, 0, $sy, 0, 0, self::W, imagesy( $s_img ) );
+				imagedestroy( $s_img );
+			}
+			imagejpeg( $still, $dir . '/still.jpg', 90 );
+			imagedestroy( $still );
+			return array( 'dir' => $dir, 'box' => $box, 'tx' => 0, 'ty' => $ty, 'sy' => $sy, 'has_summary' => (bool) $s['lines'] );
+		}
+
 		// Judul.
 		$rgb   = GWSC_Renderer::hex( $o['text_color'] );
 		$max_w = (int) $o['max_width'];

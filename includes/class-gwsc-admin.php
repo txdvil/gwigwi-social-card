@@ -56,6 +56,7 @@ class GWSC_Admin {
 			'webhook_url'   => esc_url_raw( trim( (string) ( $in['webhook_url'] ?? '' ) ) ),
 			'secret'        => $cur['secret'] ? $cur['secret'] : wp_generate_password( 32, false ),
 			'post_types'    => array_values( array_intersect( (array) ( $in['post_types'] ?? array() ), get_post_types( array( 'public' => true ) ) ) ),
+			'template'      => isset( GWSC_Template::all()[ $in['template'] ?? '' ] ) ? (string) $in['template'] : (string) $cur['template'],
 			'overlay_id'    => absint( $in['overlay_id'] ?? 0 ),
 			'font'          => isset( GWSC_Plugin::fonts()[ $in['font'] ?? '' ] ) ? $in['font'] : $d['font'],
 			'text_color'    => sanitize_hex_color( $in['text_color'] ?? '' ) ? sanitize_hex_color( $in['text_color'] ) : $d['text_color'],
@@ -171,7 +172,7 @@ class GWSC_Admin {
 		$o      = GWSC_Plugin::OPT;
 		$issues = GWSC_Renderer::check();
 		$latest = self::latest_post_with_thumb();
-		$ov_url = $s['overlay_id'] ? wp_get_attachment_url( $s['overlay_id'] ) : GWSC_URL . 'assets/overlay.png';
+		$ov_url = $s['overlay_id'] ? wp_get_attachment_url( $s['overlay_id'] ) : GWSC_URL . GWSC_Template::overlay( 'feed' );
 		?>
 		<div class="wrap">
 			<h1>GwiGwi Social Card</h1>
@@ -205,15 +206,27 @@ class GWSC_Admin {
 
 				<?php
 				// Overlay bawaan memuat logo & kontak GwiGwi.
-				if ( false === stripos( (string) wp_parse_url( home_url(), PHP_URL_HOST ), 'gwigwi' ) ) :
+				if ( 'gwigwi' === GWSC_Template::current() && ! GWSC_Template::matches_site() ) :
 					$need = array_keys( array_filter( array( 'gambar feed' => ! $s['overlay_id'], 'slide carousel' => ! $s['slide_overlay_id'], 'story & video TikTok' => ! $s['story_overlay_id'] ) ) );
 					if ( $need ) :
 						?>
-						<div class="notice notice-warning inline"><p>⚠️ Overlay bawaan memakai logo dan kontak <strong>GwiGwi</strong>. Ganti dengan desain website ini untuk: <strong><?php echo esc_html( implode( ', ', $need ) ); ?></strong>.</p></div>
+						<div class="notice notice-warning inline"><p>⚠️ Overlay bawaan memakai logo dan kontak <strong>GwiGwi</strong>. Pilih template lain di bawah, atau ganti overlay untuk: <strong><?php echo esc_html( implode( ', ', $need ) ); ?></strong>.</p></div>
 						<?php
 					endif;
 				endif;
 				?>
+				<h2>Template desain</h2>
+				<table class="form-table" role="presentation">
+					<tr><th><label for="gwsc-tpl">Template</label></th><td>
+						<select id="gwsc-tpl" name="<?php echo esc_attr( $o ); ?>[template]">
+							<?php foreach ( GWSC_Template::all() as $k => $t ) : ?>
+								<option value="<?php echo esc_attr( $k ); ?>" <?php selected( GWSC_Template::current(), $k ); ?>><?php echo esc_html( $t['label'] ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description">Dipakai untuk gambar feed, slide carousel, story, dan video TikTok. Setelah diganti, klik Save lalu cek dengan tombol Preview.<?php if ( GWSC_Template::fixed_text() ) : ?> Template ini mengatur posisi dan ukuran teksnya sendiri, jadi isian ukuran font dan posisi teks di bawah tidak berpengaruh.<?php endif; ?> Overlay yang Anda unggah sendiri tetap didahulukan.</p>
+					</td></tr>
+				</table>
+
 				<h2>Posting ke mana</h2>
 				<table class="form-table" role="presentation">
 					<?php
@@ -250,7 +263,7 @@ class GWSC_Admin {
 						<p>Maksimal <input type="number" min="2" max="10" class="small-text" name="<?php echo esc_attr( $o ); ?>[carousel_max]" value="<?php echo esc_attr( $s['carousel_max'] ); ?>"> slide termasuk sampul (Instagram maks 10).</p>
 					</td></tr>
 					<tr><th>Overlay slide poin</th><td>
-						<?php $slov = $s['slide_overlay_id'] ? wp_get_attachment_url( $s['slide_overlay_id'] ) : GWSC_URL . 'assets/overlay-slide.png'; ?>
+						<?php $slov = $s['slide_overlay_id'] ? wp_get_attachment_url( $s['slide_overlay_id'] ) : GWSC_URL . GWSC_Template::overlay( 'slide' ); ?>
 						<img id="gwsc-slov-img" src="<?php echo esc_url( $slov ); ?>" style="width:160px;height:200px;object-fit:cover;background:#ccc;border:1px solid #ddd;display:block;margin-bottom:6px">
 						<input type="hidden" id="gwsc-slov" name="<?php echo esc_attr( $o ); ?>[slide_overlay_id]" value="<?php echo esc_attr( $s['slide_overlay_id'] ); ?>">
 						<button type="button" class="button" id="gwsc-slov-pick">Ganti overlay slide…</button>
@@ -279,7 +292,7 @@ class GWSC_Admin {
 						<p>Path ffmpeg (opsional) <input type="text" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[ffmpeg_path]" value="<?php echo esc_attr( $s['ffmpeg_path'] ); ?>" placeholder="/usr/bin/ffmpeg"></p>
 					</td></tr>
 					<tr><th>Overlay story PNG</th><td>
-						<?php $sov = $s['story_overlay_id'] ? wp_get_attachment_url( $s['story_overlay_id'] ) : GWSC_URL . 'assets/overlay-story.png'; ?>
+						<?php $sov = $s['story_overlay_id'] ? wp_get_attachment_url( $s['story_overlay_id'] ) : GWSC_URL . GWSC_Template::overlay( 'story' ); ?>
 						<img id="gwsc-sov-img" src="<?php echo esc_url( $sov ); ?>" style="width:113px;height:200px;object-fit:cover;background:#ccc;border:1px solid #ddd;display:block;margin-bottom:6px">
 						<input type="hidden" id="gwsc-sov" name="<?php echo esc_attr( $o ); ?>[story_overlay_id]" value="<?php echo esc_attr( $s['story_overlay_id'] ); ?>">
 						<button type="button" class="button" id="gwsc-sov-pick">Ganti overlay story…</button>
@@ -432,9 +445,9 @@ class GWSC_Admin {
 				});
 				slframe.open();
 			});
-			$('#gwsc-slov-reset').on('click', function(){ $('#gwsc-slov').val(0); $('#gwsc-slov-img').attr('src', '<?php echo esc_js( GWSC_URL . 'assets/overlay-slide.png' ); ?>'); });
-			$('#gwsc-sov-reset').on('click', function(){ $('#gwsc-sov').val(0); $('#gwsc-sov-img').attr('src', '<?php echo esc_js( GWSC_URL . 'assets/overlay-story.png' ); ?>'); });
-			$('#gwsc-ov-reset').on('click', function(){ $('#gwsc-ov').val(0); $('#gwsc-ov-img').attr('src', '<?php echo esc_js( GWSC_URL . 'assets/overlay.png' ); ?>'); });
+			$('#gwsc-slov-reset').on('click', function(){ $('#gwsc-slov').val(0); $('#gwsc-slov-img').attr('src', '<?php echo esc_js( GWSC_URL . GWSC_Template::overlay( 'slide' ) ); ?>'); });
+			$('#gwsc-sov-reset').on('click', function(){ $('#gwsc-sov').val(0); $('#gwsc-sov-img').attr('src', '<?php echo esc_js( GWSC_URL . GWSC_Template::overlay( 'story' ) ); ?>'); });
+			$('#gwsc-ov-reset').on('click', function(){ $('#gwsc-ov').val(0); $('#gwsc-ov-img').attr('src', '<?php echo esc_js( GWSC_URL . GWSC_Template::overlay( 'feed' ) ); ?>'); });
 		});
 		</script>
 		<?php
