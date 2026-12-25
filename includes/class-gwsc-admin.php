@@ -185,46 +185,39 @@ class GWSC_Admin {
 					<a class="button button-primary" target="_blank" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview&post_id=' . $latest->ID ), 'gwsc_preview_' . $latest->ID ) ); ?>">Preview gambar (artikel terbaru)</a>
 					<a class="button" target="_blank" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview_story&post_id=' . $latest->ID ), 'gwsc_preview_story_' . $latest->ID ) ); ?>">Preview story</a>
 				<?php endif; ?>
-				<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_test' ), 'gwsc_test' ) ); ?>">Tes koneksi ke n8n</a>
 			</p>
 
 			<form method="post" action="options.php">
 				<?php settings_fields( 'gwsc' ); ?>
 				<input type="hidden" name="<?php echo esc_attr( $o ); ?>[_form]" value="1">
-				<h2>Koneksi n8n</h2>
-				<table class="form-table" role="presentation">
-					<tr><th>Aktif</th><td><label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[enabled]" value="1" <?php checked( $s['enabled'] ); ?>> Kirim otomatis saat artikel terbit</label></td></tr>
-					<tr><th><label for="gwsc-url">URL webhook n8n</label></th><td><input id="gwsc-url" type="url" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[webhook_url]" value="<?php echo esc_attr( $s['webhook_url'] ); ?>"><p class="description">Gunakan <em>Production URL</em> dari node Webhook (bukan Test URL).</p></td></tr>
-					<tr><th>Secret key</th><td><input type="text" readonly class="regular-text code" value="<?php echo esc_attr( $s['secret'] ); ?>" onclick="this.select()"> <a class="button button-small" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_regen_secret' ), 'gwsc_regen_secret' ) ); ?>" onclick="return confirm('Buat secret baru? Secret di n8n juga harus diganti.');">Buat ulang</a><p class="description">Salin ke <code>secret</code> di node <strong>⚙️ CONFIG</strong> pada workflow n8n.</p></td></tr>
-					<tr><th>Tipe konten</th><td>
-						<?php foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $pt ) : if ( 'attachment' === $pt->name ) { continue; } ?>
-							<label style="margin-right:12px"><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[post_types][]" value="<?php echo esc_attr( $pt->name ); ?>" <?php checked( in_array( $pt->name, (array) $s['post_types'], true ) ); ?>> <?php echo esc_html( $pt->labels->singular_name ); ?></label>
-						<?php endforeach; ?>
-					</td></tr>
-					<tr><th><label for="gwsc-delay">Jeda sebelum proses</label></th><td><input id="gwsc-delay" type="number" min="5" class="small-text" name="<?php echo esc_attr( $o ); ?>[delay]" value="<?php echo esc_attr( $s['delay'] ); ?>"> detik</td></tr>
-				</table>
-
+				<h2 class="nav-tab-wrapper" id="gwsc-tabs" style="display:none">
+					<?php foreach ( array( 'umum' => 'Umum', 'desain' => 'Desain', 'story' => 'Story & video', 'postiz' => 'Postiz', 'zernio' => 'Zernio', 'n8n' => 'n8n', 'update' => 'Update' ) as $k => $l ) : ?>
+						<a class="nav-tab" href="#gwsc-tab-<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $l ); ?></a>
+					<?php endforeach; ?>
+				</h2>
 				<?php
 				// Overlay bawaan memuat logo & kontak GwiGwi.
 				if ( 'gwigwi' === GWSC_Template::current() && ! GWSC_Template::matches_site() ) :
 					$need = array_keys( array_filter( array( 'gambar feed' => ! $s['overlay_id'], 'slide carousel' => ! $s['slide_overlay_id'], 'story & video TikTok' => ! $s['story_overlay_id'] ) ) );
 					if ( $need ) :
 						?>
-						<div class="notice notice-warning inline"><p>⚠️ Overlay bawaan memakai logo dan kontak <strong>GwiGwi</strong>. Pilih template lain di bawah, atau ganti overlay untuk: <strong><?php echo esc_html( implode( ', ', $need ) ); ?></strong>.</p></div>
+						<div class="notice notice-warning inline"><p>⚠️ Overlay bawaan memakai logo dan kontak <strong>GwiGwi</strong>. Pilih template lain di tab Desain, atau ganti overlay untuk: <strong><?php echo esc_html( implode( ', ', $need ) ); ?></strong>.</p></div>
 						<?php
 					endif;
 				endif;
 				?>
-				<h2>Template desain</h2>
+
+				<div class="gwsc-panel" id="gwsc-tab-umum">
+				<h2>Umum</h2>
 				<table class="form-table" role="presentation">
-					<tr><th><label for="gwsc-tpl">Template</label></th><td>
-						<select id="gwsc-tpl" name="<?php echo esc_attr( $o ); ?>[template]">
-							<?php foreach ( GWSC_Template::all() as $k => $t ) : ?>
-								<option value="<?php echo esc_attr( $k ); ?>" <?php selected( GWSC_Template::current(), $k ); ?>><?php echo esc_html( $t['label'] ); ?></option>
-							<?php endforeach; ?>
-						</select>
-						<p class="description">Dipakai untuk gambar feed, slide carousel, story, dan video TikTok. Setelah diganti, klik Save lalu cek dengan tombol Preview.<?php if ( GWSC_Template::fixed_text() ) : ?> Template ini mengatur posisi dan ukuran teksnya sendiri, jadi isian ukuran font dan posisi teks di bawah tidak berpengaruh.<?php endif; ?> Overlay yang Anda unggah sendiri tetap didahulukan.</p>
+					<tr><th>Posting otomatis</th><td><label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[enabled]" value="1" <?php checked( $s['enabled'] ); ?>> <strong>Kirim otomatis saat artikel terbit</strong></label>
+						<p class="description">Saklar utama untuk semua media sosial, baik lewat Postiz, Zernio, maupun n8n. Kalau mati, artikel hanya terkirim lewat tombol di editor.</p></td></tr>
+					<tr><th>Tipe konten</th><td>
+						<?php foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $pt ) : if ( 'attachment' === $pt->name ) { continue; } ?>
+							<label style="margin-right:12px"><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[post_types][]" value="<?php echo esc_attr( $pt->name ); ?>" <?php checked( in_array( $pt->name, (array) $s['post_types'], true ) ); ?>> <?php echo esc_html( $pt->labels->singular_name ); ?></label>
+						<?php endforeach; ?>
 					</td></tr>
+					<tr><th><label for="gwsc-delay">Jeda sebelum proses</label></th><td><input id="gwsc-delay" type="number" min="5" class="small-text" name="<?php echo esc_attr( $o ); ?>[delay]" value="<?php echo esc_attr( $s['delay'] ); ?>"> detik</td></tr>
 				</table>
 
 				<h2>Posting ke mana</h2>
@@ -245,13 +238,69 @@ class GWSC_Admin {
 						</td></tr>
 					<?php endforeach; ?>
 				</table>
-				<p class="description">Pinterest bisa lewat n8n (butuh <code>pinterest_board_id</code>) atau Zernio, pilih di bagian Zernio di bawah. Story tidak bisa diberi link (batasan API), jadi CTA ada di gambar.</p>
+				<?php self::routes(); ?>
+				<p class="description">Jalur Instagram, Facebook, dan Threads dipilih di tab Postiz. Jalur Pinterest dipilih di tab Zernio. Story tidak bisa diberi link (batasan API), jadi CTA ada di gambar.</p>
+				</div>
 
-				<h2>Postiz (Instagram, Facebook &amp; Threads)</h2>
-				<?php self::postiz_section( $s, $o ); ?>
+				<div class="gwsc-panel" id="gwsc-tab-desain">
+				<h2>Template desain</h2>
+				<table class="form-table" role="presentation">
+					<tr><th><label for="gwsc-tpl">Template</label></th><td>
+						<select id="gwsc-tpl" name="<?php echo esc_attr( $o ); ?>[template]">
+							<?php foreach ( GWSC_Template::all() as $k => $t ) : ?>
+								<option value="<?php echo esc_attr( $k ); ?>" <?php selected( GWSC_Template::current(), $k ); ?>><?php echo esc_html( $t['label'] ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description">Dipakai untuk gambar feed, slide carousel, story, dan video TikTok. Setelah diganti, klik Save lalu cek dengan tombol Preview.<?php if ( GWSC_Template::fixed_text() ) : ?> Template ini mengatur posisi dan ukuran teksnya sendiri, jadi isian ukuran font dan posisi teks tidak berpengaruh.<?php endif; ?> Overlay yang Anda unggah sendiri tetap didahulukan.</p>
+					</td></tr>
+				</table>
 
-				<h2>Zernio (TikTok &amp; Pinterest)</h2>
-				<?php self::zernio_section( $s, $o ); ?>
+				<h2>Template gambar (1080×1350)</h2>
+				<table class="form-table" role="presentation">
+					<tr><th>Overlay PNG</th><td>
+						<img id="gwsc-ov-img" src="<?php echo esc_url( $ov_url ); ?>" style="width:160px;height:200px;object-fit:cover;background:#ccc repeat;border:1px solid #ddd;display:block;margin-bottom:6px">
+						<input type="hidden" id="gwsc-ov" name="<?php echo esc_attr( $o ); ?>[overlay_id]" value="<?php echo esc_attr( $s['overlay_id'] ); ?>">
+						<button type="button" class="button" id="gwsc-ov-pick">Ganti overlay…</button>
+						<button type="button" class="button-link" id="gwsc-ov-reset">Pakai bawaan</button>
+						<p class="description">PNG transparan 1080×1350 (foto & judul tidak ikut).</p>
+					</td></tr>
+					<tr><th>Foto yang rasionya beda</th><td>
+						<select name="<?php echo esc_attr( $o ); ?>[fit_mode]">
+							<option value="auto" <?php selected( $s['fit_mode'], 'auto' ); ?>>Otomatis (disarankan)</option>
+							<option value="blur" <?php selected( $s['fit_mode'], 'blur' ); ?>>Selalu foto utuh + latar blur</option>
+							<option value="cover" <?php selected( $s['fit_mode'], 'cover' ); ?>>Selalu penuhi kanvas (foto dipotong)</option>
+						</select>
+						Toleransi <input type="number" step="0.01" min="0" max="1" class="small-text" name="<?php echo esc_attr( $o ); ?>[ratio_tolerance]" value="<?php echo esc_attr( $s['ratio_tolerance'] ); ?>">
+						<p class="description">Otomatis: foto yang rasionya hampir pas (selisih ≤ toleransi, 0.03 = 3%) dipakai penuh. Foto portrait/kotak tampil utuh selebar/setinggi kanvas dengan latar blur (tidak dipotong). Foto landscape dipasang utuh di area foto di bawah. Berlaku untuk feed dan story.</p>
+						<p>Area foto utuh: dari Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[zone_top]" value="<?php echo esc_attr( $s['zone_top'] ); ?>"> sampai Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[zone_bottom]" value="<?php echo esc_attr( $s['zone_bottom'] ); ?>"> px</p>
+					</td></tr>
+					<tr><th>Teks di gambar</th><td>
+						<select name="<?php echo esc_attr( $o ); ?>[text_source]">
+							<option value="title" <?php selected( $s['text_source'], 'title' ); ?>>Judul artikel</option>
+							<option value="excerpt" <?php selected( $s['text_source'], 'excerpt' ); ?>>Ringkasan (excerpt / meta description Yoast)</option>
+						</select>
+						<p class="description">Bisa diganti per artikel lewat kotak "Social Card" di editor.</p>
+					</td></tr>
+					<tr><th>Font</th><td><select name="<?php echo esc_attr( $o ); ?>[font]">
+						<?php foreach ( GWSC_Plugin::fonts() as $file => $label ) : ?>
+							<option value="<?php echo esc_attr( $file ); ?>" <?php selected( $s['font'], $file ); ?>><?php echo esc_html( $label ); ?></option>
+						<?php endforeach; ?>
+					</select></td></tr>
+					<tr><th>Ukuran font</th><td>
+						<input type="number" step="0.5" class="small-text" name="<?php echo esc_attr( $o ); ?>[font_size]" value="<?php echo esc_attr( $s['font_size'] ); ?>"> maks &nbsp;
+						<input type="number" step="0.5" class="small-text" name="<?php echo esc_attr( $o ); ?>[min_font_size]" value="<?php echo esc_attr( $s['min_font_size'] ); ?>"> min
+						<p class="description">Angkanya sama dengan font size di Canva. Judul panjang otomatis mengecil sampai ukuran min, lalu dipotong dengan "…".</p>
+					</td></tr>
+					<tr><th>Jarak baris</th><td><input type="number" step="0.01" class="small-text" name="<?php echo esc_attr( $o ); ?>[line_height]" value="<?php echo esc_attr( $s['line_height'] ); ?>"> × ukuran font</td></tr>
+					<tr><th>Area teks (px)</th><td>
+						X <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[text_x]" value="<?php echo esc_attr( $s['text_x'] ); ?>">
+						Y atas <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[text_y]" value="<?php echo esc_attr( $s['text_y'] ); ?>">
+						Lebar maks <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[max_width]" value="<?php echo esc_attr( $s['max_width'] ); ?>">
+						Baris maks <input type="number" min="1" class="small-text" name="<?php echo esc_attr( $o ); ?>[max_lines]" value="<?php echo esc_attr( $s['max_lines'] ); ?>">
+					</td></tr>
+					<tr><th>Warna teks</th><td><input type="text" class="small-text code" name="<?php echo esc_attr( $o ); ?>[text_color]" value="<?php echo esc_attr( $s['text_color'] ); ?>"></td></tr>
+					<tr><th>Kualitas JPEG</th><td><input type="number" min="60" max="100" class="small-text" name="<?php echo esc_attr( $o ); ?>[jpeg_quality]" value="<?php echo esc_attr( $s['jpeg_quality'] ); ?>"></td></tr>
+				</table>
 
 				<h2>Carousel listicle</h2>
 				<table class="form-table" role="presentation">
@@ -278,7 +327,9 @@ class GWSC_Admin {
 						<p class="description">Di Pinterest link bisa diklik, jadi "Full story in the bio" diganti. Posisi tombol di overlay (x1,y1,x2,y2): <input type="text" class="code" style="width:150px" name="<?php echo esc_attr( $o ); ?>[cta_box]" value="<?php echo esc_attr( $s['cta_box'] ); ?>"></p>
 					</td></tr>
 				</table>
+				</div>
 
+				<div class="gwsc-panel" id="gwsc-tab-story">
 				<h2>Story (1080×1920)</h2>
 				<?php $ff = GWSC_Story::ffmpeg_path( (string) $s['ffmpeg_path'] ); ?>
 				<table class="form-table" role="presentation">
@@ -355,53 +406,31 @@ class GWSC_Admin {
 						Area foto Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[story_zone_top]" value="<?php echo esc_attr( $s['story_zone_top'] ); ?>"> – <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[story_zone_bottom]" value="<?php echo esc_attr( $s['story_zone_bottom'] ); ?>">
 					</td></tr>
 				</table>
+				</div>
 
-				<h2>Template gambar (1080×1350)</h2>
+				<div class="gwsc-panel" id="gwsc-tab-postiz">
+				<h2>Postiz (Instagram, Facebook &amp; Threads)</h2>
+				<?php self::postiz_section( $s, $o ); ?>
+				</div>
+
+				<div class="gwsc-panel" id="gwsc-tab-zernio">
+				<h2>Zernio (TikTok &amp; Pinterest)</h2>
+				<?php self::zernio_section( $s, $o ); ?>
+				</div>
+
+				<div class="gwsc-panel" id="gwsc-tab-n8n">
+				<h2>Koneksi n8n</h2>
+				<?php if ( ! array_filter( GWSC_Plugin::n8n_targets() ) ) : ?>
+					<div class="notice notice-info inline"><p>Website ini tidak memakai n8n. Isian di bawah boleh diabaikan.</p></div>
+				<?php endif; ?>
 				<table class="form-table" role="presentation">
-					<tr><th>Overlay PNG</th><td>
-						<img id="gwsc-ov-img" src="<?php echo esc_url( $ov_url ); ?>" style="width:160px;height:200px;object-fit:cover;background:#ccc repeat;border:1px solid #ddd;display:block;margin-bottom:6px">
-						<input type="hidden" id="gwsc-ov" name="<?php echo esc_attr( $o ); ?>[overlay_id]" value="<?php echo esc_attr( $s['overlay_id'] ); ?>">
-						<button type="button" class="button" id="gwsc-ov-pick">Ganti overlay…</button>
-						<button type="button" class="button-link" id="gwsc-ov-reset">Pakai bawaan</button>
-						<p class="description">PNG transparan 1080×1350 (foto & judul tidak ikut).</p>
-					</td></tr>
-					<tr><th>Foto yang rasionya beda</th><td>
-						<select name="<?php echo esc_attr( $o ); ?>[fit_mode]">
-							<option value="auto" <?php selected( $s['fit_mode'], 'auto' ); ?>>Otomatis (disarankan)</option>
-							<option value="blur" <?php selected( $s['fit_mode'], 'blur' ); ?>>Selalu foto utuh + latar blur</option>
-							<option value="cover" <?php selected( $s['fit_mode'], 'cover' ); ?>>Selalu penuhi kanvas (foto dipotong)</option>
-						</select>
-						Toleransi <input type="number" step="0.01" min="0" max="1" class="small-text" name="<?php echo esc_attr( $o ); ?>[ratio_tolerance]" value="<?php echo esc_attr( $s['ratio_tolerance'] ); ?>">
-						<p class="description">Otomatis: foto yang rasionya hampir pas (selisih ≤ toleransi, 0.03 = 3%) dipakai penuh. Foto portrait/kotak tampil utuh selebar/setinggi kanvas dengan latar blur (tidak dipotong). Foto landscape dipasang utuh di area foto di bawah. Berlaku untuk feed dan story.</p>
-						<p>Area foto utuh: dari Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[zone_top]" value="<?php echo esc_attr( $s['zone_top'] ); ?>"> sampai Y <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[zone_bottom]" value="<?php echo esc_attr( $s['zone_bottom'] ); ?>"> px</p>
-					</td></tr>
-					<tr><th>Teks di gambar</th><td>
-						<select name="<?php echo esc_attr( $o ); ?>[text_source]">
-							<option value="title" <?php selected( $s['text_source'], 'title' ); ?>>Judul artikel</option>
-							<option value="excerpt" <?php selected( $s['text_source'], 'excerpt' ); ?>>Ringkasan (excerpt / meta description Yoast)</option>
-						</select>
-						<p class="description">Bisa diganti per artikel lewat kotak "Social Card" di editor.</p>
-					</td></tr>
-					<tr><th>Font</th><td><select name="<?php echo esc_attr( $o ); ?>[font]">
-						<?php foreach ( GWSC_Plugin::fonts() as $file => $label ) : ?>
-							<option value="<?php echo esc_attr( $file ); ?>" <?php selected( $s['font'], $file ); ?>><?php echo esc_html( $label ); ?></option>
-						<?php endforeach; ?>
-					</select></td></tr>
-					<tr><th>Ukuran font</th><td>
-						<input type="number" step="0.5" class="small-text" name="<?php echo esc_attr( $o ); ?>[font_size]" value="<?php echo esc_attr( $s['font_size'] ); ?>"> maks &nbsp;
-						<input type="number" step="0.5" class="small-text" name="<?php echo esc_attr( $o ); ?>[min_font_size]" value="<?php echo esc_attr( $s['min_font_size'] ); ?>"> min
-						<p class="description">Angkanya sama dengan font size di Canva. Judul panjang otomatis mengecil sampai ukuran min, lalu dipotong dengan "…".</p>
-					</td></tr>
-					<tr><th>Jarak baris</th><td><input type="number" step="0.01" class="small-text" name="<?php echo esc_attr( $o ); ?>[line_height]" value="<?php echo esc_attr( $s['line_height'] ); ?>"> × ukuran font</td></tr>
-					<tr><th>Area teks (px)</th><td>
-						X <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[text_x]" value="<?php echo esc_attr( $s['text_x'] ); ?>">
-						Y atas <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[text_y]" value="<?php echo esc_attr( $s['text_y'] ); ?>">
-						Lebar maks <input type="number" class="small-text" name="<?php echo esc_attr( $o ); ?>[max_width]" value="<?php echo esc_attr( $s['max_width'] ); ?>">
-						Baris maks <input type="number" min="1" class="small-text" name="<?php echo esc_attr( $o ); ?>[max_lines]" value="<?php echo esc_attr( $s['max_lines'] ); ?>">
-					</td></tr>
-					<tr><th>Warna teks</th><td><input type="text" class="small-text code" name="<?php echo esc_attr( $o ); ?>[text_color]" value="<?php echo esc_attr( $s['text_color'] ); ?>"></td></tr>
-					<tr><th>Kualitas JPEG</th><td><input type="number" min="60" max="100" class="small-text" name="<?php echo esc_attr( $o ); ?>[jpeg_quality]" value="<?php echo esc_attr( $s['jpeg_quality'] ); ?>"></td></tr>
+					<tr><th><label for="gwsc-url">URL webhook n8n</label></th><td><input id="gwsc-url" type="url" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[webhook_url]" value="<?php echo esc_attr( $s['webhook_url'] ); ?>"><p class="description">Gunakan <em>Production URL</em> dari node Webhook (bukan Test URL).</p></td></tr>
+					<tr><th>Secret key</th><td><input type="password" readonly id="gwsc-secret" class="regular-text code" autocomplete="off" data-lpignore="true" data-1p-ignore value="<?php echo esc_attr( $s['secret'] ); ?>" onclick="this.select()"> <button type="button" class="button button-small" id="gwsc-secret-show">Tampilkan</button> <a class="button button-small" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_regen_secret' ), 'gwsc_regen_secret' ) ); ?>" onclick="return confirm('Buat secret baru? Secret di n8n juga harus diganti.');">Buat ulang</a><p class="description">Salin ke <code>secret</code> di node <strong>⚙️ CONFIG</strong> pada workflow n8n.</p></td></tr>
 				</table>
+				<p><a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_test' ), 'gwsc_test' ) ); ?>">Tes koneksi ke n8n</a></p>
+				</div>
+
+				<div class="gwsc-panel" id="gwsc-tab-update">
 				<h2>Update plugin</h2>
 				<table class="form-table" role="presentation">
 					<tr><th>Sumber update</th><td>
@@ -413,11 +442,39 @@ class GWSC_Admin {
 						<p class="description">Aktifkan <strong>Enable auto-updates</strong> di halaman Plugins supaya versi baru terpasang otomatis.</p>
 					</td></tr>
 				</table>
+				</div>
+
 				<?php submit_button(); ?>
 			</form>
 		</div>
 		<script>
 		jQuery(function($){
+			// Tab: semua panel tetap satu form, jadi Save menyimpan semuanya. Tanpa JS semua panel tampil.
+			var tabs = $('#gwsc-tabs').show().find('a'), KEY = 'gwscTab';
+			function show(hash){
+				var t = tabs.filter(function(){ return $(this).attr('href') === hash; });
+				if (!t.length) { t = tabs.first(); hash = t.attr('href'); }
+				tabs.removeClass('nav-tab-active').removeAttr('aria-current');
+				t.addClass('nav-tab-active').attr('aria-current', 'true');
+				$('.gwsc-panel').hide().filter(hash).show();
+				try { sessionStorage.setItem(KEY, hash); } catch (e) {}
+			}
+			var last = '';
+			try { last = sessionStorage.getItem(KEY) || ''; } catch (e) {}
+			show(location.hash.indexOf('#gwsc-tab-') === 0 ? location.hash : last);
+			tabs.on('click', function(e){ e.preventDefault(); show($(this).attr('href')); });
+			$('.gwsc-goto').on('click', function(e){ e.preventDefault(); show($(this).attr('href')); });
+			// Isian yang ditolak browser di tab tersembunyi: buka tabnya, kalau tidak Save diam saja.
+			var opened = false;
+			$('.gwsc-panel').closest('form').get(0).addEventListener('invalid', function(e){
+				if (opened) { return; }
+				opened = true; setTimeout(function(){ opened = false; }, 0);
+				show('#' + $(e.target).closest('.gwsc-panel').attr('id'));
+			}, true);
+			$('#gwsc-secret-show').on('click', function(){
+				var f = $('#gwsc-secret'), hid = f.attr('type') === 'password';
+				f.attr('type', hid ? 'text' : 'password'); $(this).text(hid ? 'Sembunyikan' : 'Tampilkan');
+			});
 			var frame;
 			$('#gwsc-ov-pick').on('click', function(e){
 				e.preventDefault();
@@ -456,6 +513,33 @@ class GWSC_Admin {
 		<?php
 	}
 
+	/** Ringkasan di tab Umum: target yang dicentang dikirim lewat mana, plus peringatan yang mudah terlewat. */
+	private static function routes() {
+		$names = array( 'ig_feed' => 'Instagram feed', 'ig_story' => 'Instagram story', 'fb_feed' => 'Facebook feed', 'fb_story' => 'Facebook story', 'threads' => 'Threads', 'pinterest' => 'Pinterest', 'tiktok' => 'TikTok' );
+		$n8n   = GWSC_Plugin::n8n_targets();
+		$via   = array();
+		foreach ( array_keys( array_filter( GWSC_Plugin::targets() ) ) as $k ) {
+			if ( isset( $names[ $k ] ) ) {
+				$r           = ! empty( $n8n[ $k ] ) ? 'n8n' : ( in_array( $k, array( 'pinterest', 'tiktok' ), true ) ? 'Zernio' : 'Postiz' );
+				$via[ $r ][] = $names[ $k ];
+			}
+		}
+		if ( ! $via ) {
+			echo '<p>⚠️ Belum ada media sosial yang dicentang.</p>';
+			return;
+		}
+		echo '<p><strong>Jalur yang tersimpan:</strong></p><ul style="list-style:disc;margin-left:20px">';
+		foreach ( $via as $r => $l ) {
+			echo '<li>' . esc_html( implode( ', ', $l ) ) . ' → <a class="gwsc-goto" href="#gwsc-tab-' . esc_attr( strtolower( $r ) ) . '">' . esc_html( $r ) . '</a></li>';
+		}
+		echo '</ul>';
+		// Workflow n8n bawaan memposting ke akun GwiGwi.
+		$d = GWSC_Plugin::defaults();
+		if ( isset( $via['n8n'] ) && GWSC_Plugin::get( 'webhook_url' ) === $d['webhook_url'] && false === stripos( (string) wp_parse_url( home_url(), PHP_URL_HOST ), 'gwigwi' ) ) {
+			echo '<div class="notice notice-error inline"><p>⚠️ <strong>' . esc_html( implode( ', ', $via['n8n'] ) ) . '</strong> masih lewat workflow n8n milik <strong>GwiGwi</strong>, jadi bisa terposting ke akun GwiGwi. Pindahkan ke Postiz atau Zernio, atau hapus centangnya.</p></div>';
+		}
+	}
+
 	/** Dropdown akun/board; pilihan tersimpan yang sudah hilang tetap ditampilkan. */
 	private static function pick( $o, $name, $rows, $current, $empty, $from ) {
 		echo '<select name="' . esc_attr( $o . '[' . $name . ']' ) . '"><option value="">' . esc_html( $empty ) . '</option>';
@@ -483,7 +567,7 @@ class GWSC_Admin {
 					<option value="n8n" <?php selected( $s['meta_via'], 'n8n' ); ?>>n8n (caption AI)</option>
 					<option value="postiz" <?php selected( $s['meta_via'], 'postiz' ); ?>>Postiz (tanpa n8n, caption template)</option>
 				</select>
-				<p class="description">Berlaku untuk Instagram, Facebook Page, dan Threads, termasuk story. Platform yang dikirim dipilih di "Posting ke mana".</p>
+				<p class="description">Berlaku untuk Instagram, Facebook Page, dan Threads, termasuk story. Platform yang dikirim dipilih di tab Umum.</p>
 			</td></tr>
 			<tr><th><label for="gwsc-pu">Alamat Postiz</label></th><td>
 				<input id="gwsc-pu" type="url" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[postiz_url]" value="<?php echo esc_attr( $s['postiz_url'] ); ?>" placeholder="https://post.situsanda.com">
@@ -572,7 +656,7 @@ class GWSC_Admin {
 					<option value="photo" <?php selected( $s['tt_format'], 'photo' ); ?>>Foto / carousel</option>
 				</select>
 				&nbsp; Naikkan teks <input type="number" min="0" max="400" step="10" class="small-text" name="<?php echo esc_attr( $o ); ?>[tt_lift]" value="<?php echo esc_attr( $s['tt_lift'] ); ?>"> px</p>
-				<p class="description">Video memakai overlay, gerakan foto, dan durasi dari bagian Story. Teksnya dinaikkan supaya tidak tertutup caption dan tombol TikTok. Terbit di feed (API TikTok tidak bisa posting ke Story). Tanpa ffmpeg, yang dikirim gambar 9:16.</p>
+				<p class="description">Video memakai overlay, gerakan foto, dan durasi dari tab Story &amp; video. Teksnya dinaikkan supaya tidak tertutup caption dan tombol TikTok. Terbit di feed (API TikTok tidak bisa posting ke Story). Tanpa ffmpeg, yang dikirim gambar 9:16.</p>
 				<p>Cara posting <select name="<?php echo esc_attr( $o ); ?>[tt_mode]">
 					<option value="direct" <?php selected( $s['tt_mode'], 'direct' ); ?>>Langsung terbit (publik)</option>
 					<option value="draft" <?php selected( $s['tt_mode'], 'draft' ); ?>>Draft ke inbox aplikasi TikTok</option>

@@ -1,5 +1,11 @@
 # Changelog — GwiGwi Social Card
 
+## 1.18.0 — 2026-12-25
+- Halaman pengaturan dibagi menjadi **tab**: Umum, Desain, Story & video, Postiz, Zernio, n8n, Update. Save tetap menyimpan semua tab
+- **Kirim otomatis saat artikel terbit** dipindah dari bagian n8n ke tab Umum, karena berlaku untuk semua jalur
+- Tab Umum menampilkan jalur tiap media sosial, dan memperingatkan kalau website lain masih memakai workflow n8n milik GwiGwi
+- Secret key n8n disembunyikan, dengan tombol Tampilkan
+
 ## 1.17.1 — 2026-12-25
 - Server yang mematikan `exec()` di PHP web: tombol **Kirim ulang**, **Kirim story sekarang**, **Kirim ke TikTok**, dan **Preview** video sekarang diproses lewat WP-Cron (PHP CLI), jadi hasilnya tetap video
 - Status ffmpeg di pengaturan memeriksa kondisi cron yang sebenarnya, jadi tidak lagi menampilkan peringatan keliru
