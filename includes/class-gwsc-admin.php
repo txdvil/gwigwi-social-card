@@ -82,6 +82,8 @@ class GWSC_Admin {
 			add_settings_error( 'gwsc', 'gwsc_zernio_key', 'API key Zernio tidak disimpan: formatnya harus diawali "sk_".' );
 		}
 		$out['pin_via']     = 'zernio' === ( $in['pin_via'] ?? '' ) ? 'zernio' : 'n8n';
+		$out['tt_format']   = 'photo' === ( $in['tt_format'] ?? '' ) ? 'photo' : 'story';
+		$out['tt_lift']     = isset( $in['tt_lift'] ) && is_numeric( $in['tt_lift'] ) ? max( 0, min( 400, (int) $in['tt_lift'] ) ) : (int) $cur['tt_lift'];
 		$out['tt_mode']     = 'draft' === ( $in['tt_mode'] ?? '' ) ? 'draft' : 'direct';
 		$out['tt_music_mode'] = in_array( $in['tt_music_mode'] ?? '', array( 'auto', 'random', 'picks', 'none' ), true ) ? $in['tt_music_mode'] : GWSC_Zernio::music_mode();
 		$out['tt_country']    = isset( $in['tt_country'] ) ? strtoupper( substr( preg_replace( '/[^A-Za-z]/', '', (string) $in['tt_country'] ), 0, 2 ) ) : (string) $cur['tt_country'];
@@ -195,7 +197,7 @@ class GWSC_Admin {
 					$rows = array(
 						'Instagram'     => array( 'ig_feed' => 'Feed (post)', 'ig_story' => 'Story (video 9:16)' ),
 						'Facebook Page' => array( 'fb_feed' => 'Feed (post)', 'fb_story' => 'Story (video 9:16)' ),
-						'Lainnya'       => array( 'threads' => 'Threads', 'pinterest' => 'Pinterest', 'tiktok' => 'TikTok (foto / carousel, lewat Zernio)' ),
+						'Lainnya'       => array( 'threads' => 'Threads', 'pinterest' => 'Pinterest', 'tiktok' => 'TikTok (lewat Zernio)' ),
 					);
 					foreach ( $rows as $label => $opts ) :
 						?>
@@ -461,6 +463,12 @@ class GWSC_Admin {
 				<?php if ( GWSC_Zernio::data() ) : ?>
 					<p>Akun <?php $pick( 'zernio_tiktok', $accs( 'tiktok' ), GWSC_Zernio::account_id( 'tiktok' ), '— pilih akun —' ); ?></p>
 				<?php endif; ?>
+				<p>Format <select name="<?php echo esc_attr( $o ); ?>[tt_format]">
+					<option value="story" <?php selected( $s['tt_format'], 'story' ); ?>>Video 9:16 seperti Story</option>
+					<option value="photo" <?php selected( $s['tt_format'], 'photo' ); ?>>Foto / carousel</option>
+				</select>
+				&nbsp; Naikkan teks <input type="number" min="0" max="400" step="10" class="small-text" name="<?php echo esc_attr( $o ); ?>[tt_lift]" value="<?php echo esc_attr( $s['tt_lift'] ); ?>"> px</p>
+				<p class="description">Video memakai overlay, gerakan foto, dan durasi dari bagian Story. Teksnya dinaikkan supaya tidak tertutup caption dan tombol TikTok. Terbit di feed (API TikTok tidak bisa posting ke Story). Tanpa ffmpeg, yang dikirim gambar 9:16.</p>
 				<p>Cara posting <select name="<?php echo esc_attr( $o ); ?>[tt_mode]">
 					<option value="direct" <?php selected( $s['tt_mode'], 'direct' ); ?>>Langsung terbit (publik)</option>
 					<option value="draft" <?php selected( $s['tt_mode'], 'draft' ); ?>>Draft ke inbox aplikasi TikTok</option>
@@ -468,7 +476,7 @@ class GWSC_Admin {
 				<?php self::music_section( $s, $o ); ?>
 				<p><label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[tt_comment]" value="1" <?php checked( $s['tt_comment'] ); ?>> Izinkan komentar</label></p>
 				<p><label for="gwsc-ttc">Caption</label><br><textarea id="gwsc-ttc" rows="5" class="large-text" name="<?php echo esc_attr( $o ); ?>[tt_caption]"><?php echo esc_textarea( $s['tt_caption'] ); ?></textarea></p>
-				<p class="description">Judul artikel otomatis jadi judul post (maks 90 karakter). Listicle jadi carousel foto. TikTok membatasi 15 post foto per 24 jam; kelebihannya ditahan Zernio lalu terbit sendiri. Draft: maks 5 yang belum diselesaikan. Dengan mencentang TikTok, Anda menyetujui artikel diposting otomatis tanpa pratinjau per post.</p>
+				<p class="description">Judul artikel otomatis ditaruh di awal post. Format foto: listicle jadi carousel. TikTok membatasi 15 post per 24 jam; kelebihannya ditahan Zernio lalu terbit sendiri. Draft: maks 5 yang belum diselesaikan. Dengan mencentang TikTok, Anda menyetujui artikel diposting otomatis tanpa pratinjau per post.</p>
 			</td></tr>
 			<tr><th>Pinterest</th><td>
 				<p>Kirim lewat <select name="<?php echo esc_attr( $o ); ?>[pin_via]">
@@ -567,7 +575,7 @@ class GWSC_Admin {
 					<?php endforeach; ?>
 				</div>
 			</details>
-			<p class="description">Lagu berasal dari Commercial Music Library TikTok (boleh dipakai akun bisnis), diperbarui tiap 24 jam. Lagu yang baru dipakai dihindari. Centang beberapa lagu supaya bervariasi, atau satu saja supaya selalu sama. Untuk cara posting Draft, lagu dipilih di aplikasi TikTok.</p>
+			<p class="description">Lagu berasal dari Commercial Music Library TikTok (boleh dipakai akun bisnis), diperbarui tiap 24 jam. Lagu yang baru dipakai dihindari. Centang beberapa lagu supaya bervariasi, atau satu saja supaya selalu sama. Mode Otomatis: untuk video, lagunya diacak dari lagu tren, karena TikTok hanya bisa memilihkan lagu untuk foto. Untuk cara posting Draft, lagu dipilih di aplikasi TikTok.</p>
 			<script>
 			(function(){
 				var box = document.getElementById('gwsc-songs'), a = new Audio(), cur = null;
@@ -628,6 +636,9 @@ class GWSC_Admin {
 				<a class="button" target="_blank" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview&post_id=' . $post->ID ), 'gwsc_preview_' . $post->ID ) ); ?>">Preview</a>
 				<?php if ( GWSC_Carousel::items_for( $post ) ) : ?>
 					<a class="button" target="_blank" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview_carousel&post_id=' . $post->ID ), 'gwsc_preview_carousel_' . $post->ID ) ); ?>">Preview carousel</a>
+				<?php endif; ?>
+				<?php if ( GWSC_Zernio::wants( 'tiktok' ) && 'photo' !== GWSC_Plugin::get( 'tt_format' ) ) : ?>
+					<a class="button" target="_blank" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview_story&for=tiktok&post_id=' . $post->ID ), 'gwsc_preview_story_' . $post->ID ) ); ?>">Preview TikTok</a>
 				<?php endif; ?>
 				<?php if ( GWSC_Plugin::story_enabled() ) : ?>
 					<a class="button" target="_blank" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_preview_story&post_id=' . $post->ID ), 'gwsc_preview_story_' . $post->ID ) ); ?>">Preview story</a>
@@ -743,7 +754,7 @@ class GWSC_Admin {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			wp_die( 'Tidak diizinkan.' );
 		}
-		$story = GWSC_Plugin::build_story( $post_id, true );
+		$story = GWSC_Plugin::build_story( $post_id, true, isset( $_GET['for'] ) && 'tiktok' === $_GET['for'] ? 'tiktok' : '' );
 		if ( is_wp_error( $story ) ) {
 			wp_die( esc_html( $story->get_error_message() ) );
 		}
@@ -768,7 +779,7 @@ class GWSC_Admin {
 		nocache_headers();
 		echo '<!doctype html><meta charset="utf-8"><title>Preview carousel</title><body style="margin:0;padding:24px;background:#f0f0f1;font-family:system-ui,sans-serif">';
 		echo '<h2 style="margin-top:0">Preview carousel — ' . esc_html( get_the_title( $post_id ) ) . '</h2>';
-		echo '<p>Slide 1 (sampul) + ' . count( $slides ) . ' slide poin. Pinterest memakai sampul + 4 poin pertama (lewat Zernio: sampul saja). TikTok memakai semua slide.</p><div style="display:flex;flex-wrap:wrap;gap:16px">';
+		echo '<p>Slide 1 (sampul) + ' . count( $slides ) . ' slide poin. Pinterest memakai sampul + 4 poin pertama (lewat Zernio: sampul saja). TikTok memakai semua slide kalau formatnya Foto / carousel.</p><div style="display:flex;flex-wrap:wrap;gap:16px">';
 		echo '<figure style="margin:0;width:270px"><img src="' . esc_url( $cover ) . '" style="width:100%;display:block"><figcaption>1. Sampul</figcaption></figure>';
 		foreach ( $slides as $i => $sl ) {
 			echo '<figure style="margin:0;width:270px"><img src="' . esc_url( add_query_arg( 'v', time(), $sl['url'] ) ) . '" style="width:100%;display:block"><figcaption>' . (int) ( $i + 2 ) . '. ' . esc_html( $sl['title'] ) . '</figcaption></figure>';

@@ -73,6 +73,8 @@ class GWSC_Plugin {
 			'zernio_pinterest' => '',
 			'zernio_board'     => '',
 			'tt_mode'          => 'direct',
+			'tt_format'        => 'story',
+			'tt_lift'          => 280,
 			'tt_music'         => 1, // v1.13, dibaca GWSC_Zernio::music_mode() kalau tt_music_mode belum diisi
 			'tt_music_mode'    => '',
 			'tt_genre'         => '',
@@ -418,7 +420,7 @@ class GWSC_Plugin {
 			return $card;
 		}
 		$card['carousel'] = array();
-		if ( self::feed_enabled() || GWSC_Zernio::wants( 'tiktok' ) ) {
+		if ( self::feed_enabled() || ( GWSC_Zernio::wants( 'tiktok' ) && 'photo' === self::get( 'tt_format' ) ) ) {
 			$slides = GWSC_Carousel::build( $post_id );
 			if ( is_wp_error( $slides ) ) {
 				self::log( $post_id, 'wordpress', 'error', 'Carousel gagal dibuat: ' . $slides->get_error_message() . ' (dikirim sebagai gambar tunggal)' );
@@ -517,13 +519,29 @@ class GWSC_Plugin {
 		return $s;
 	}
 
+	/** Tata letak story untuk TikTok: teks dinaikkan & sedikit dipersempit supaya tidak tertutup caption dan tombol TikTok. */
+	public static function tiktok_options() {
+		$s    = self::story_options();
+		$lift = max( 0, min( 400, (int) $s['tt_lift'] ) );
+
+		$s['lift']              = $lift;
+		$s['story_title_y']     = (int) $s['story_title_y'] - $lift;
+		$s['story_text_bottom'] = (int) $s['story_text_bottom'] - $lift - ( $lift ? 30 : 0 );
+		$s['story_zone_bottom'] = max( (int) $s['story_zone_top'] + 300, (int) $s['story_zone_bottom'] - $lift );
+		if ( $lift ) {
+			$s['max_width'] = min( (int) $s['max_width'], 820 );
+		}
+		return $s;
+	}
+
 	/**
 	 * Buat story: video MP4 (kalau ffmpeg tersedia) atau JPG statis.
 	 *
 	 * @param bool $preview Simpan sebagai file preview (tidak menimpa meta).
+	 * @param string $for '' = Instagram/Facebook, 'tiktok' = versi TikTok (file & meta terpisah).
 	 * @return array{path:string,url:string,type:string}|WP_Error
 	 */
-	public static function build_story( $post_id, $preview = false ) {
+	public static function build_story( $post_id, $preview = false, $for = '' ) {
 		$post     = get_post( $post_id );
 		$thumb_id = self::photo_id( $post );
 		$photo    = $thumb_id ? get_attached_file( $thumb_id ) : '';
@@ -547,11 +565,11 @@ class GWSC_Plugin {
 				GWSC_DIR . 'assets/fonts/OpenSauceSans-Regular.ttf',
 				self::card_text( $post ),
 				self::excerpt( $post ),
-				self::story_options(),
+				'tiktok' === $for ? self::tiktok_options() : self::story_options(),
 				$work
 			);
 			$p['motion'] = GWSC_Story::pick_motion( (string) self::get( 'story_motion' ), $post_id );
-			$base        = $post_id . '-story-' . ( $preview ? 'preview' : time() );
+			$base        = $post_id . ( 'tiktok' === $for ? '-tiktok-' : '-story-' ) . ( $preview ? 'preview' : time() );
 			$ffmpeg = GWSC_Story::ffmpeg_path( (string) self::get( 'ffmpeg_path' ) );
 			if ( $ffmpeg ) {
 				$name = $base . '.mp4';
@@ -574,11 +592,12 @@ class GWSC_Plugin {
 			'type' => $type,
 		);
 		if ( ! $preview ) {
-			$old = get_post_meta( $post_id, '_gwsc_story', true );
+			$meta = 'tiktok' === $for ? '_gwsc_tiktok' : '_gwsc_story';
+			$old  = get_post_meta( $post_id, $meta, true );
 			if ( is_array( $old ) && ! empty( $old['path'] ) && $old['path'] !== $story['path'] && file_exists( $old['path'] ) ) {
 				wp_delete_file( $old['path'] );
 			}
-			update_post_meta( $post_id, '_gwsc_story', $story );
+			update_post_meta( $post_id, $meta, $story );
 		}
 		return $story;
 	}

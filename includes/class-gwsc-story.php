@@ -67,6 +67,36 @@ class GWSC_Story {
 		);
 	}
 
+	/**
+	 * Naikkan bagian bawah overlay (label, gradasi, tombol, kontak) sejauh $lift px; logo di atas tetap.
+	 * Dipakai untuk TikTok, yang menutup ±20% bawah layar dengan caption & tombolnya.
+	 */
+	private static function lift_overlay( $ov, $lift ) {
+		// Potong di baris paling transparan antara logo dan blok teks.
+		$cut  = 600;
+		$best = PHP_INT_MAX;
+		for ( $y = 1000; $y >= 320 + $lift; $y -= 20 ) {
+			$sum = 0;
+			for ( $x = 0; $x < self::W; $x += 20 ) {
+				$sum += 127 - ( ( imagecolorat( $ov, $x, $y ) >> 24 ) & 127 );
+			}
+			if ( $sum < $best ) {
+				$best = $sum;
+				$cut  = $y;
+			}
+		}
+		$new = imagecreatetruecolor( self::W, self::H );
+		imagealphablending( $new, false );
+		imagesavealpha( $new, true );
+		imagefill( $new, 0, 0, imagecolorallocatealpha( $new, 0, 0, 0, 127 ) );
+		imagecopy( $new, $ov, 0, 0, 0, 0, self::W, $cut - $lift );
+		imagecopy( $new, $ov, 0, $cut - $lift, 0, $cut, self::W, self::H - $cut );
+		// Sisa di bawah: teruskan baris terakhir (biasanya hitam).
+		imagecopyresized( $new, $ov, 0, self::H - $lift, 0, self::H - 1, self::W, $lift, self::W, 1 );
+		imagedestroy( $ov );
+		return $new;
+	}
+
 	/** Gambar sumber dipotong ke rasio kotak (untuk mode cover). */
 	private static function crop_to_ratio( $src, $ratio ) {
 		$sw = imagesx( $src );
@@ -211,6 +241,9 @@ class GWSC_Story {
 			imagecopyresampled( $sc, $ov, 0, 0, 0, 0, self::W, self::H, imagesx( $ov ), imagesy( $ov ) );
 			imagedestroy( $ov );
 			$ov = $sc;
+		}
+		if ( ! empty( $o['lift'] ) ) {
+			$ov = self::lift_overlay( $ov, (int) $o['lift'] );
 		}
 		imagealphablending( $ov, false );
 		imagesavealpha( $ov, true );

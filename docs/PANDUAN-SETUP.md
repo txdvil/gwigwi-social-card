@@ -243,7 +243,8 @@ Jalur ini tidak memakai n8n: WordPress mengirim langsung ke [Zernio](https://zer
 6. Uji di satu artikel yang sudah terbit: kotak **Social Card → Kirim ke TikTok & Pinterest saja**. Hasilnya muncul di Riwayat ±3 menit kemudian.
 
 - Kalau Pinterest dipindah ke Zernio, n8n otomatis tidak lagi membuat pin, jadi tidak ada pin ganda.
-- TikTok: maks 15 post foto per 24 jam. Kelebihannya ditahan Zernio lalu terbit sendiri.
+- Format TikTok: *Video 9:16 seperti Story* (bawaan, butuh ffmpeg seperti story) atau *Foto / carousel*. Videonya terbit di feed; API TikTok tidak bisa posting ke Story.
+- TikTok: maks 15 post per 24 jam. Kelebihannya ditahan Zernio lalu terbit sendiri.
 - Pinterest lewat Zernio: satu gambar per pin. Carousel pin hanya lewat n8n.
 - Caption memakai template (bukan AI). Kode: `{judul}` `{ringkasan}` `{hashtag}` `{situs}` `{url}`.
 - Musik TikTok (Settings → Zernio → TikTok → Musik): *Otomatis*, *Acak dari lagu tren*, *Acak dari lagu yang saya centang*, atau *Tanpa musik*. Lagunya dari Commercial Music Library; lagu populer di luar daftar itu hanya bisa dipasang lewat aplikasi TikTok (pakai cara posting Draft).

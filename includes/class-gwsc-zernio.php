@@ -303,8 +303,12 @@ class GWSC_Zernio {
 	}
 
 	/** Pilih lagu untuk satu post, menghindari yang baru dipakai. @return array{id:string,name:string}|null null = serahkan ke TikTok. */
-	public static function pick_sound() {
+	public static function pick_sound( $video = false ) {
 		$mode = self::music_mode();
+		if ( $video && ( 'auto' === $mode || ( 'picks' === $mode && ! GWSC_Plugin::get( 'tt_picks' ) ) ) ) {
+			// TikTok hanya bisa memilihkan lagu untuk foto; untuk video diambil acak dari lagu tren.
+			$mode = 'random';
+		}
 		$list = array();
 		if ( 'picks' === $mode ) {
 			foreach ( (array) GWSC_Plugin::get( 'tt_picks' ) as $id => $name ) {
@@ -406,12 +410,36 @@ class GWSC_Zernio {
 	}
 
 	/** Body POST /v2/posts untuk satu platform. */
-	public static function body( $post, $card, $platform, $sound = null ) {
+	public static function body( $post, $card, $platform, $sound = null, $video = null ) {
 		$title = GWSC_Plugin::clean( get_the_title( $post ) );
 		$image = function ( $url ) {
 			return array( 'type' => 'image', 'url' => $url );
 		};
-		if ( 'tiktok' === $platform ) {
+		if ( 'tiktok' === $platform && $video ) {
+			$media    = array( array( 'type' => 'video', 'url' => $video['url'] ) );
+			$template = (string) GWSC_Plugin::get( 'tt_caption' );
+			// Video tidak punya kolom judul: judul jadi baris pertama caption.
+			$content = self::fill( ( false === strpos( $template, '{judul}' ) ? "{judul}\n\n" : '' ) . $template, $post, 2000 );
+			$opts    = array(
+				'privacyLevel'            => 'PUBLIC_TO_EVERYONE',
+				'allowComment'            => (bool) GWSC_Plugin::get( 'tt_comment' ),
+				'allowDuet'               => true,
+				'allowStitch'             => true,
+				'videoCoverTimestampMs'   => 3000, // judul & ringkasan sudah tampil penuh
+				'contentPreviewConfirmed' => true,
+				'expressConsentGiven'     => true,
+				'draft'                   => 'draft' === GWSC_Plugin::get( 'tt_mode' ),
+			);
+			if ( $sound ) {
+				$opts['videoOriginalSoundVolume'] = 0;
+				$opts['musicSoundInfo']           = array(
+					'musicSoundId'     => $sound['id'],
+					'musicSoundVolume' => 100,
+					'musicSoundStart'  => 0,
+					'musicSoundEnd'    => 1000 * max( 5, min( 30, (int) GWSC_Plugin::get( 'story_duration' ) ) ),
+				);
+			}
+		} elseif ( 'tiktok' === $platform ) {
 			$media = array( $image( $card['url'] ) );
 			foreach ( ! empty( $card['carousel'] ) ? $card['carousel'] : array() as $s ) {
 				$media[] = $image( $s['url'] );
@@ -491,7 +519,8 @@ class GWSC_Zernio {
 	public static function dispatch( $post_id, $card, $force = false ) {
 		$post = get_post( $post_id );
 		$out  = array();
-		foreach ( self::PLATFORMS as $p ) {
+		// Pinterest dulu: render video TikTok butuh waktu.
+		foreach ( array_reverse( self::PLATFORMS ) as $p ) {
 			if ( ! self::wants( $p ) || ( ! $force && self::state( $post_id, $p ) ) ) {
 				continue; // tidak aktif, atau sudah dikirim (mis. proses diulang karena n8n gagal)
 			}
@@ -503,14 +532,26 @@ class GWSC_Zernio {
 			}
 			wp_clear_scheduled_hook( 'gwsc_zernio_send', array( (int) $post_id, $p ) );
 			wp_clear_scheduled_hook( 'gwsc_zernio_check', array( (int) $post_id, $p ) );
-			$sound = 'tiktok' === $p ? self::pick_sound() : null;
+			$video = null;
+			$c     = $card;
+			if ( 'tiktok' === $p && 'photo' !== GWSC_Plugin::get( 'tt_format' ) ) {
+				$story = GWSC_Plugin::build_story( $post_id, false, 'tiktok' );
+				if ( is_wp_error( $story ) ) {
+					GWSC_Plugin::log( $post_id, $p, 'error', 'Video gagal dibuat: ' . $story->get_error_message() . ' (dikirim sebagai foto)' );
+				} elseif ( 'video' === $story['type'] ) {
+					$video = $story;
+				} else {
+					$c = array( 'url' => $story['url'] ); // tanpa ffmpeg: gambar 9:16
+				}
+			}
+			$sound = 'tiktok' === $p ? self::pick_sound( (bool) $video ) : null;
 			self::save(
 				$post_id,
 				$p,
 				array(
 					'sound'  => $sound ? $sound['name'] : '',
 					'key'    => wp_generate_uuid4(),
-					'body'   => self::body( $post, $card, $p, $sound ),
+					'body'   => self::body( $post, $c, $p, $sound, $video ),
 					'id'     => '',
 					'tries'  => 0,
 					'checks' => 0,
@@ -537,11 +578,12 @@ class GWSC_Zernio {
 				$id = str_replace( 'job_post_', '', (string) $r['id'] );
 			}
 			$n          = count( $s['body']['mediaItems'] );
+			$what       = 'video' === $s['body']['mediaItems'][0]['type'] ? 'Video 9:16' : ( $n > 1 ? 'Carousel ' . $n . ' foto' : 'Gambar' );
 			$s['id']    = $id;
 			$s['draft'] = ! empty( $s['body']['platforms'][0]['platformOptions']['draft'] );
 			unset( $s['body'] );
 			self::save( $post_id, $platform, $s );
-			GWSC_Plugin::log( $post_id, $platform, 'sent', ( $n > 1 ? 'Carousel ' . $n . ' foto' : 'Gambar' ) . ' dikirim ke Zernio, terbit ±1 menit lagi.' . ( ! empty( $s['sound'] ) ? ' Lagu: ' . $s['sound'] : '' ) );
+			GWSC_Plugin::log( $post_id, $platform, 'sent', $what . ' dikirim ke Zernio, terbit ±1 menit lagi.' . ( ! empty( $s['sound'] ) ? ' Lagu: ' . $s['sound'] : '' ) );
 			if ( '' !== $id ) {
 				self::later( 'gwsc_zernio_check', $post_id, $platform, self::CHECKS[0] );
 			}

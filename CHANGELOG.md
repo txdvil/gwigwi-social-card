@@ -1,5 +1,11 @@
 # Changelog — GwiGwi Social Card
 
+## 1.15.0 — 2026-12-25
+- **TikTok jadi video 9:16 seperti Story Instagram**: foto bergerak, overlay, judul dan ringkasan, ditambah musik. Format lama (foto / carousel) masih bisa dipilih
+- Teks dan label dinaikkan khusus untuk TikTok supaya tidak tertutup caption dan tombolnya; jaraknya bisa diatur
+- Tombol "Preview TikTok" di kotak Social Card
+- Tanpa ffmpeg, TikTok otomatis memakai gambar 9:16
+
 ## 1.14.0 — 2026-12-24
 - **Pilihan musik TikTok**: otomatis dari TikTok, acak dari lagu tren (bisa per genre), acak dari lagu yang dicentang, atau tanpa musik
 - Daftar 100 lagu tren per negara (bawaan: Indonesia) bisa didengarkan langsung di pengaturan
