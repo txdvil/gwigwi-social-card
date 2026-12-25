@@ -1,5 +1,13 @@
 # Changelog — GwiGwi Social Card
 
+## 1.16.0 — 2026-12-25
+- **Instagram, Facebook Page & Threads lewat Postiz** (self-hosted), termasuk carousel dan story, sebagai pengganti n8n. Website lain bisa memakai plugin ini tanpa n8n
+- Akun Postiz dipilih dari daftar, dengan template caption sendiri untuk tiap platform
+- Dicoba ulang otomatis saat Postiz tidak bisa dihubungi, dengan pengecekan supaya tidak posting ganda
+- Tombol "Kirim ke Instagram, Facebook, Threads saja" di kotak Social Card
+- Akun Zernio harus dipilih sendiri dan tidak lagi ditebak, supaya artikel tidak masuk ke akun website lain
+- Peringatan di pengaturan kalau website selain GwiGwi masih memakai overlay GwiGwi
+
 ## 1.15.0 — 2026-12-25
 - **TikTok jadi video 9:16 seperti Story Instagram**: foto bergerak, overlay, judul dan ringkasan, ditambah musik. Format lama (foto / carousel) masih bisa dipilih
 - Teks dan label dinaikkan khusus untuk TikTok supaya tidak tertutup caption dan tombolnya; jaraknya bisa diatur

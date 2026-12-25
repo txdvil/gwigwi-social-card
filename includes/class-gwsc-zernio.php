@@ -65,14 +65,9 @@ class GWSC_Zernio {
 		return self::wants( 'tiktok' ) || self::wants( 'pinterest' );
 	}
 
-	/** Akun yang dipilih; kalau belum dipilih dan hanya ada satu, akun itu yang dipakai. */
+	/** Akun yang dipilih di pengaturan. Tidak pernah ditebak: satu Zernio bisa berisi akun beberapa website. */
 	public static function account_id( $platform ) {
-		$id = (string) GWSC_Plugin::get( 'tiktok' === $platform ? 'zernio_tiktok' : 'zernio_pinterest' );
-		if ( '' !== $id ) {
-			return $id;
-		}
-		$list = self::accounts( $platform );
-		return 1 === count( $list ) ? $list[0]['id'] : '';
+		return (string) GWSC_Plugin::get( 'tiktok' === $platform ? 'zernio_tiktok' : 'zernio_pinterest' );
 	}
 
 	/** @return true|WP_Error */

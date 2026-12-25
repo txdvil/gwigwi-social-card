@@ -68,6 +68,16 @@ class GWSC_Plugin {
 			),
 			// Zernio (TikTok & Pinterest).
 			'pin_via'          => 'n8n',
+			// Postiz (Instagram, Facebook & Threads).
+			'meta_via'         => 'n8n',
+			'postiz_url'       => '',
+			'postiz_key'       => '',
+			'postiz_instagram' => '',
+			'postiz_facebook'  => '',
+			'postiz_threads'   => '',
+			'ig_caption'       => "{judul}\n\n{ringkasan}\n\nBaca selengkapnya di {situs} (link di bio)\n\n{hashtag}",
+			'fb_caption'       => "{judul}\n\n{ringkasan}\n\nBaca selengkapnya: {url}\n\n{hashtag}",
+			'th_caption'       => "{judul}\n\n{ringkasan}\n\n{url}",
 			'zernio_key'       => '',
 			'zernio_tiktok'    => '',
 			'zernio_pinterest' => '',
@@ -114,12 +124,17 @@ class GWSC_Plugin {
 		return $out;
 	}
 
-	/** Target yang dikerjakan n8n (tanpa yang dikirim langsung lewat Zernio). */
+	/** Target yang dikerjakan n8n (tanpa yang dikirim langsung lewat Zernio / Postiz). */
 	public static function n8n_targets() {
 		$t = self::targets();
 		unset( $t['tiktok'] );
 		if ( 'zernio' === self::get( 'pin_via' ) ) {
 			$t['pinterest'] = false;
+		}
+		if ( GWSC_Postiz::active() ) {
+			foreach ( array( 'ig_feed', 'ig_story', 'fb_feed', 'fb_story', 'threads' ) as $k ) {
+				$t[ $k ] = false;
+			}
 		}
 		return $t;
 	}
@@ -165,6 +180,7 @@ class GWSC_Plugin {
 	public static function deactivate() {
 		wp_clear_scheduled_hook( 'gwsc_story_tick' );
 		GWSC_Zernio::deactivate();
+		GWSC_Postiz::deactivate();
 	}
 
 	/** Ada target feed yang dikirim lewat n8n? */
@@ -230,12 +246,16 @@ class GWSC_Plugin {
 		}
 		$carousel = $card['carousel'];
 
-		// TikTok / Pinterest lewat Zernio: berdiri sendiri, tidak tergantung n8n.
+		// Instagram / Facebook / Threads lewat Postiz, TikTok / Pinterest lewat Zernio: berdiri sendiri, tidak tergantung n8n.
+		GWSC_Postiz::dispatch( $post_id, $card, $force );
 		GWSC_Zernio::dispatch( $post_id, $card, $force );
 
 		$story     = null;
 		$scheduled = self::story_enabled() && self::get( 'story_schedule' );
 		if ( $scheduled ) {
+			if ( $force ) {
+				GWSC_Postiz::forget_story( $post_id ); // supaya antrean mengirim ulang
+			}
 			$pos = self::enqueue_story( $post_id );
 			self::log( $post_id, 'wordpress', 'sent', 'Story masuk antrean (urutan #' . $pos . ', perkiraan ' . wp_date( 'j M H:i', self::estimate_time( $pos ) ) . ').' );
 			if ( ! self::feed_enabled() ) {
@@ -248,6 +268,10 @@ class GWSC_Plugin {
 				self::log( $post_id, 'wordpress', 'error', 'Story gagal dibuat: ' . $story->get_error_message() . ' (feed tetap dikirim)' );
 				$story = null;
 			}
+			if ( $story ) {
+				GWSC_Postiz::dispatch_story( $post_id, $story, $force );
+				$story = self::n8n_story() ? $story : null;
+			}
 			if ( $story && ! self::feed_enabled() ) {
 				$r = self::send_story_only( $post_id, $story );
 				if ( ! is_wp_error( $r ) ) {
@@ -258,7 +282,7 @@ class GWSC_Plugin {
 		}
 
 		if ( ! self::feed_enabled() ) {
-			// Semua target feed lewat Zernio (atau tidak ada): n8n tidak perlu dipanggil.
+			// Semua target feed lewat Zernio / Postiz (atau tidak ada): n8n tidak perlu dipanggil.
 			update_post_meta( $post_id, '_gwsc_sent', time() );
 			return true;
 		}
@@ -420,7 +444,7 @@ class GWSC_Plugin {
 			return $card;
 		}
 		$card['carousel'] = array();
-		if ( self::feed_enabled() || ( GWSC_Zernio::wants( 'tiktok' ) && 'photo' === self::get( 'tt_format' ) ) ) {
+		if ( self::feed_enabled() || GWSC_Postiz::wanted( GWSC_Postiz::FEED ) || ( GWSC_Zernio::wants( 'tiktok' ) && 'photo' === self::get( 'tt_format' ) ) ) {
 			$slides = GWSC_Carousel::build( $post_id );
 			if ( is_wp_error( $slides ) ) {
 				self::log( $post_id, 'wordpress', 'error', 'Carousel gagal dibuat: ' . $slides->get_error_message() . ' (dikirim sebagai gambar tunggal)' );
@@ -672,10 +696,27 @@ class GWSC_Plugin {
 		return self::post_webhook( self::payload( get_post( $post_id ), $card, $story, $targets ) );
 	}
 
-	/** Kirim story saja (tanpa feed & tanpa caption AI). */
+	/** Ada story yang dikirim lewat n8n? */
+	public static function n8n_story() {
+		$t = self::n8n_targets();
+		return $t['ig_story'] || $t['fb_story'];
+	}
+
+	/** Kirim story lewat jalurnya masing-masing (Postiz atau n8n). @return true|WP_Error */
+	public static function deliver_story( $post_id, $story, $force = false ) {
+		$res = GWSC_Postiz::dispatch_story( $post_id, $story, $force );
+		if ( self::n8n_story() ) {
+			return self::send_story_only( $post_id, $story );
+		}
+		// Postiz punya percobaan ulang sendiri: antrean tidak perlu mengulang, tombol manual menampilkan errornya.
+		$err = $force ? array_values( array_filter( $res, 'is_wp_error' ) ) : array();
+		return $err ? $err[0] : true;
+	}
+
+	/** Kirim story saja lewat n8n (tanpa feed & tanpa caption AI). */
 	public static function send_story_only( $post_id, $story ) {
 		$post = get_post( $post_id );
-		$t    = self::targets();
+		$t    = self::n8n_targets();
 		$img  = get_post_meta( $post_id, '_gwsc_image', true );
 		$body = array(
 			'event'        => 'story_only',
@@ -785,7 +826,7 @@ class GWSC_Plugin {
 				self::dequeue_story( $post_id );
 				continue;
 			}
-			$r = self::send_story_only( $post_id, $story );
+			$r = self::deliver_story( $post_id, $story );
 			update_option( 'gwsc_story_last', time(), false );
 			if ( is_wp_error( $r ) ) {
 				$tries = (int) get_post_meta( $post_id, '_gwsc_story_tries', true ) + 1;

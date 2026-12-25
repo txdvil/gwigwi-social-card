@@ -252,6 +252,20 @@ Jalur ini tidak memakai n8n: WordPress mengirim langsung ke [Zernio](https://zer
 
 ---
 
+## 14. Instagram, Facebook & Threads lewat Postiz (tanpa n8n)
+
+1. Di Postiz, sambungkan akun Instagram, Facebook Page, dan Threads website itu (**Add Channel**). Satu Postiz bisa menampung akun semua website; pakai **group** supaya rapi.
+2. Di Postiz **Settings → Public API**, salin API key. Key yang sama bisa dipakai di semua website.
+3. Di WordPress **Settings → GwiGwi Social Card → Postiz**, isi alamat Postiz dan API key, lalu **Save**.
+4. Pilih akun untuk tiap platform, ubah **Kirim lewat** menjadi **Postiz**, lalu **Save** lagi.
+5. Di **Posting ke mana**, centang platform yang dipakai. Kolom webhook n8n boleh kosong.
+6. Di website selain GwiGwi, ganti overlay feed, slide carousel, dan story dengan desain website itu.
+
+- Kalau banyak artikel per jam, naikkan `API_LIMIT` di pengaturan (env) Postiz.
+- API key juga bisa ditaruh di `wp-config.php`: `define( 'GWSC_POSTIZ_KEY', '...' );`
+
+---
+
 ## Fitur di editor artikel (kotak "Social Card")
 
 - **Teks di gambar**: isi kalau ingin teks berbeda dari judul (misalnya versi lebih pendek atau lebih menarik).

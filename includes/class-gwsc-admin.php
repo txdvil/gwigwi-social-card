@@ -21,6 +21,7 @@ class GWSC_Admin {
 		add_action( 'admin_post_gwsc_queue_clear', array( __CLASS__, 'queue_clear' ) );
 		add_action( 'admin_post_gwsc_resend', array( __CLASS__, 'resend' ) );
 		add_action( 'admin_post_gwsc_zernio_refresh', array( __CLASS__, 'zernio_refresh' ) );
+		add_action( 'admin_post_gwsc_postiz_refresh', array( __CLASS__, 'postiz_refresh' ) );
 		add_action( 'admin_post_gwsc_zernio_now', array( __CLASS__, 'zernio_now' ) );
 		add_action( 'admin_post_gwsc_test', array( __CLASS__, 'test_webhook' ) );
 		add_action( 'admin_post_gwsc_regen_secret', array( __CLASS__, 'regen_secret' ) );
@@ -81,6 +82,18 @@ class GWSC_Admin {
 		if ( '' !== $zk && ! GWSC_Zernio::valid_key( $zk ) ) {
 			add_settings_error( 'gwsc', 'gwsc_zernio_key', 'API key Zernio tidak disimpan: formatnya harus diawali "sk_".' );
 		}
+		// Postiz.
+		$out['meta_via']   = 'postiz' === ( $in['meta_via'] ?? '' ) ? 'postiz' : 'n8n';
+		$out['postiz_url'] = esc_url_raw( trim( (string) ( $in['postiz_url'] ?? '' ) ), array( 'https', 'http' ) );
+		$pk                = trim( sanitize_text_field( $in['postiz_key'] ?? '' ) );
+		$pk_ok             = (bool) preg_match( '/^[A-Za-z0-9_\-.=+\/]{20,}$/', $pk );
+		$out['postiz_key'] = ! empty( $in['postiz_key_clear'] ) ? '' : ( $pk_ok ? $pk : (string) $cur['postiz_key'] );
+		if ( '' !== $pk && ! $pk_ok ) {
+			add_settings_error( 'gwsc', 'gwsc_postiz_key', 'API key Postiz tidak disimpan: formatnya tidak dikenali.' );
+		}
+		foreach ( array( 'postiz_instagram', 'postiz_facebook', 'postiz_threads' ) as $k ) {
+			$out[ $k ] = isset( $in[ $k ] ) ? preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $in[ $k ] ) : (string) $cur[ $k ];
+		}
 		$out['pin_via']     = 'zernio' === ( $in['pin_via'] ?? '' ) ? 'zernio' : 'n8n';
 		$out['tt_format']   = 'photo' === ( $in['tt_format'] ?? '' ) ? 'photo' : 'story';
 		$out['tt_lift']     = isset( $in['tt_lift'] ) && is_numeric( $in['tt_lift'] ) ? max( 0, min( 400, (int) $in['tt_lift'] ) ) : (int) $cur['tt_lift'];
@@ -103,7 +116,7 @@ class GWSC_Admin {
 			// Kolom tidak tampil selama daftar akun belum dimuat: pertahankan nilai lama.
 			$out[ $k ] = isset( $in[ $k ] ) ? preg_replace( '/[^A-Za-z0-9]/', '', (string) $in[ $k ] ) : (string) $cur[ $k ];
 		}
-		foreach ( array( 'tt_caption', 'pin_caption' ) as $k ) {
+		foreach ( array( 'tt_caption', 'pin_caption', 'ig_caption', 'fb_caption', 'th_caption' ) as $k ) {
 			$v         = trim( sanitize_textarea_field( $in[ $k ] ?? '' ) );
 			$out[ $k ] = '' !== $v ? $v : $d[ $k ];
 		}
@@ -190,6 +203,17 @@ class GWSC_Admin {
 					<tr><th><label for="gwsc-delay">Jeda sebelum proses</label></th><td><input id="gwsc-delay" type="number" min="5" class="small-text" name="<?php echo esc_attr( $o ); ?>[delay]" value="<?php echo esc_attr( $s['delay'] ); ?>"> detik</td></tr>
 				</table>
 
+				<?php
+				// Overlay bawaan memuat logo & kontak GwiGwi.
+				if ( false === stripos( (string) wp_parse_url( home_url(), PHP_URL_HOST ), 'gwigwi' ) ) :
+					$need = array_keys( array_filter( array( 'gambar feed' => ! $s['overlay_id'], 'slide carousel' => ! $s['slide_overlay_id'], 'story & video TikTok' => ! $s['story_overlay_id'] ) ) );
+					if ( $need ) :
+						?>
+						<div class="notice notice-warning inline"><p>⚠️ Overlay bawaan memakai logo dan kontak <strong>GwiGwi</strong>. Ganti dengan desain website ini untuk: <strong><?php echo esc_html( implode( ', ', $need ) ); ?></strong>.</p></div>
+						<?php
+					endif;
+				endif;
+				?>
 				<h2>Posting ke mana</h2>
 				<table class="form-table" role="presentation">
 					<?php
@@ -209,6 +233,9 @@ class GWSC_Admin {
 					<?php endforeach; ?>
 				</table>
 				<p class="description">Pinterest bisa lewat n8n (butuh <code>pinterest_board_id</code>) atau Zernio, pilih di bagian Zernio di bawah. Story tidak bisa diberi link (batasan API), jadi CTA ada di gambar.</p>
+
+				<h2>Postiz (Instagram, Facebook &amp; Threads)</h2>
+				<?php self::postiz_section( $s, $o ); ?>
 
 				<h2>Zernio (TikTok &amp; Pinterest)</h2>
 				<?php self::zernio_section( $s, $o ); ?>
@@ -413,6 +440,76 @@ class GWSC_Admin {
 		<?php
 	}
 
+	/** Dropdown akun/board; pilihan tersimpan yang sudah hilang tetap ditampilkan. */
+	private static function pick( $o, $name, $rows, $current, $empty, $from ) {
+		echo '<select name="' . esc_attr( $o . '[' . $name . ']' ) . '"><option value="">' . esc_html( $empty ) . '</option>';
+		$found = '' === $current;
+		foreach ( $rows as $id => $label ) {
+			$found = $found || (string) $id === $current;
+			echo '<option value="' . esc_attr( $id ) . '" ' . selected( (string) $id, $current, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		if ( ! $found ) {
+			echo '<option value="' . esc_attr( $current ) . '" selected>' . esc_html( $current . ' (tidak ditemukan di ' . $from . ')' ) . '</option>';
+		}
+		echo '</select>';
+	}
+
+	/** Isian Postiz di halaman pengaturan. */
+	private static function postiz_section( $s, $o ) {
+		$key = GWSC_Postiz::key();
+		$set = '' !== $key && '' !== GWSC_Postiz::api_url();
+		$err = $set && ! GWSC_Postiz::data() ? GWSC_Postiz::refresh() : null;
+		$has = $set && GWSC_Postiz::data();
+		?>
+		<table class="form-table" role="presentation">
+			<tr><th>Kirim lewat</th><td>
+				<select name="<?php echo esc_attr( $o ); ?>[meta_via]">
+					<option value="n8n" <?php selected( $s['meta_via'], 'n8n' ); ?>>n8n (caption AI)</option>
+					<option value="postiz" <?php selected( $s['meta_via'], 'postiz' ); ?>>Postiz (tanpa n8n, caption template)</option>
+				</select>
+				<p class="description">Berlaku untuk Instagram, Facebook Page, dan Threads, termasuk story. Platform yang dikirim dipilih di "Posting ke mana".</p>
+			</td></tr>
+			<tr><th><label for="gwsc-pu">Alamat Postiz</label></th><td>
+				<input id="gwsc-pu" type="url" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[postiz_url]" value="<?php echo esc_attr( $s['postiz_url'] ); ?>" placeholder="https://post.situsanda.com">
+			</td></tr>
+			<tr><th><label for="gwsc-pk">API key Postiz</label></th><td>
+				<?php if ( defined( 'GWSC_POSTIZ_KEY' ) && GWSC_POSTIZ_KEY ) : ?>
+					<p>✅ Diambil dari <code>GWSC_POSTIZ_KEY</code> di wp-config.php.</p>
+				<?php else : ?>
+					<input id="gwsc-pk" type="password" class="regular-text code" name="<?php echo esc_attr( $o ); ?>[postiz_key]" value="" autocomplete="new-password" data-lpignore="true" data-1p-ignore placeholder="<?php echo '' !== $key ? esc_attr( 'tersimpan (…' . substr( $key, -4 ) . ')' ) : ''; ?>">
+					<?php if ( '' !== $key ) : ?>
+						<label><input type="checkbox" name="<?php echo esc_attr( $o ); ?>[postiz_key_clear]" value="1"> Hapus key</label>
+					<?php endif; ?>
+					<p class="description">Di Postiz: Settings → Public API. Tempel di sini, lalu Save. Kosongkan untuk memakai key yang sudah tersimpan.</p>
+				<?php endif; ?>
+				<?php if ( is_wp_error( $err ) ) : ?>
+					<p style="color:#b32d2e">❌ <?php echo esc_html( $err->get_error_message() ); ?></p>
+				<?php elseif ( $has ) : ?>
+					<p>✅ Tersambung. <a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_postiz_refresh' ), 'gwsc_postiz_refresh' ) ); ?>">Muat ulang akun</a></p>
+				<?php endif; ?>
+			</td></tr>
+			<?php foreach ( array( 'instagram' => array( 'Instagram', 'ig_caption', 6 ), 'facebook' => array( 'Facebook Page', 'fb_caption', 6 ), 'threads' => array( 'Threads', 'th_caption', 4 ) ) as $p => $x ) : ?>
+				<tr><th><?php echo esc_html( $x[0] ); ?></th><td>
+					<?php
+					if ( $has ) {
+						$rows = array();
+						foreach ( GWSC_Postiz::accounts( $p ) as $a ) {
+							$rows[ $a['id'] ] = $a['name'] . ( $a['disabled'] ? ' ⚠️ nonaktif' : '' );
+						}
+						echo '<p>Akun ';
+						self::pick( $o, 'postiz_' . $p, $rows, GWSC_Postiz::account_id( $p ), $rows ? '— pilih akun —' : '— belum ada akun di Postiz —', 'Postiz' );
+						echo '</p>';
+					}
+					?>
+					<p><label for="gwsc-c-<?php echo esc_attr( $p ); ?>">Caption</label><br><textarea id="gwsc-c-<?php echo esc_attr( $p ); ?>" rows="<?php echo (int) $x[2]; ?>" class="large-text" name="<?php echo esc_attr( $o ); ?>[<?php echo esc_attr( $x[1] ); ?>]"><?php echo esc_textarea( $s[ $x[1] ] ); ?></textarea></p>
+				</td></tr>
+			<?php endforeach; ?>
+			<tr><th>Kode untuk caption</th><td><code>{judul}</code> <code>{ringkasan}</code> <code>{hashtag}</code> <code>{situs}</code> <code>{url}</code>
+				<p class="description">Threads maks 500 karakter; ringkasan dipendekkan otomatis. Listicle jadi carousel. Postiz membatasi jumlah kiriman API per jam (<code>API_LIMIT</code>); kelebihannya dicoba lagi otomatis.</p></td></tr>
+		</table>
+		<?php
+	}
+
 	/** Isian Zernio di halaman pengaturan. */
 	private static function zernio_section( $s, $o ) {
 		$key = GWSC_Zernio::key();
@@ -422,16 +519,7 @@ class GWSC_Admin {
 		}
 		$const = defined( 'GWSC_ZERNIO_KEY' ) && GWSC_ZERNIO_KEY;
 		$pick  = function ( $name, $rows, $current, $empty ) use ( $o ) {
-			echo '<select name="' . esc_attr( $o . '[' . $name . ']' ) . '"><option value="">' . esc_html( $empty ) . '</option>';
-			$found = '' === $current;
-			foreach ( $rows as $id => $label ) {
-				$found = $found || (string) $id === $current;
-				echo '<option value="' . esc_attr( $id ) . '" ' . selected( (string) $id, $current, false ) . '>' . esc_html( $label ) . '</option>';
-			}
-			if ( ! $found ) {
-				echo '<option value="' . esc_attr( $current ) . '" selected>' . esc_html( $current . ' (tidak ditemukan di Zernio)' ) . '</option>';
-			}
-			echo '</select>';
+			self::pick( $o, $name, $rows, $current, $empty, 'Zernio' );
 		};
 		$accs = function ( $platform ) {
 			$out = array();
@@ -660,6 +748,13 @@ class GWSC_Admin {
 					?>
 					<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_zernio_now&post_id=' . $post->ID ), 'gwsc_zernio_now_' . $post->ID ) ); ?>" onclick="return confirm('Posting artikel ini ke <?php echo esc_js( $zl ); ?> sekarang?');">Kirim ke <?php echo esc_html( $zl ); ?> saja</a>
 				<?php endif; ?>
+				<?php
+				$pp = array_map( array( 'GWSC_Postiz', 'label' ), GWSC_Postiz::wanted( GWSC_Postiz::FEED ) );
+				if ( $pp ) :
+					$pl = implode( ', ', $pp );
+					?>
+					<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwsc_zernio_now&via=postiz&post_id=' . $post->ID ), 'gwsc_zernio_now_' . $post->ID ) ); ?>" onclick="return confirm('Posting artikel ini ke <?php echo esc_js( $pl ); ?> sekarang?');">Kirim ke <?php echo esc_html( $pl ); ?> saja</a>
+				<?php endif; ?>
 			</p>
 			<p class="description">Simpan (Update) dulu sebelum Preview kalau teks baru diubah.</p>
 		<?php elseif ( ! has_post_thumbnail( $post ) ) : ?>
@@ -730,8 +825,8 @@ class GWSC_Admin {
 		}
 		GWSC_Plugin::dequeue_story( $post_id );
 		$story = GWSC_Plugin::build_story( $post_id );
-		$r     = is_wp_error( $story ) ? $story : GWSC_Plugin::send_story_only( $post_id, $story );
-		wp_safe_redirect( add_query_arg( 'gwsc_msg', rawurlencode( is_wp_error( $r ) ? '❌ ' . $r->get_error_message() : '📤 Story dikirim ke n8n.' ), get_edit_post_link( $post_id, 'url' ) ) );
+		$r     = is_wp_error( $story ) ? $story : GWSC_Plugin::deliver_story( $post_id, $story, true );
+		wp_safe_redirect( add_query_arg( 'gwsc_msg', rawurlencode( is_wp_error( $r ) ? '❌ ' . $r->get_error_message() : '📤 Story dikirim.' ), get_edit_post_link( $post_id, 'url' ) ) );
 		exit;
 	}
 
@@ -827,7 +922,17 @@ class GWSC_Admin {
 		exit;
 	}
 
-	/** Kirim ke TikTok/Pinterest lewat Zernio saja, tanpa mengulang Instagram dkk. */
+	public static function postiz_refresh() {
+		check_admin_referer( 'gwsc_postiz_refresh' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Tidak diizinkan.' );
+		}
+		$r = GWSC_Postiz::refresh();
+		wp_safe_redirect( add_query_arg( 'gwsc_msg', rawurlencode( is_wp_error( $r ) ? '❌ ' . $r->get_error_message() : '✅ Daftar akun Postiz diperbarui.' ), admin_url( 'options-general.php?page=gwsc' ) ) );
+		exit;
+	}
+
+	/** Kirim lewat satu jalur saja: Zernio (TikTok/Pinterest) atau Postiz (Instagram/Facebook/Threads). */
 	public static function zernio_now() {
 		$post_id = isset( $_GET['post_id'] ) ? absint( $_GET['post_id'] ) : 0;
 		check_admin_referer( 'gwsc_zernio_now_' . $post_id );
@@ -835,6 +940,7 @@ class GWSC_Admin {
 			wp_die( 'Tidak diizinkan.' );
 		}
 		$err = array();
+		$via = isset( $_GET['via'] ) && 'postiz' === $_GET['via'] ? 'GWSC_Postiz' : 'GWSC_Zernio';
 		if ( 'publish' !== get_post_status( $post_id ) ) {
 			$err[] = 'Artikel belum terbit.';
 		} else {
@@ -842,14 +948,14 @@ class GWSC_Admin {
 			if ( is_wp_error( $card ) ) {
 				$err[] = $card->get_error_message();
 			} else {
-				foreach ( GWSC_Zernio::dispatch( $post_id, $card, true ) as $p => $r ) {
+				foreach ( $via::dispatch( $post_id, $card, true ) as $p => $r ) {
 					if ( is_wp_error( $r ) ) {
-						$err[] = GWSC_Zernio::label( $p ) . ': ' . $r->get_error_message();
+						$err[] = $via::label( $p ) . ': ' . $r->get_error_message();
 					}
 				}
 			}
 		}
-		wp_safe_redirect( add_query_arg( 'gwsc_msg', rawurlencode( $err ? '❌ ' . implode( ' | ', $err ) : '📤 Terkirim ke Zernio. Hasilnya muncul di kotak Social Card ±3 menit lagi.' ), get_edit_post_link( $post_id, 'url' ) ) );
+		wp_safe_redirect( add_query_arg( 'gwsc_msg', rawurlencode( $err ? '❌ ' . implode( ' | ', $err ) : '📤 Terkirim. Hasilnya muncul di kotak Social Card ±3 menit lagi.' ), get_edit_post_link( $post_id, 'url' ) ) );
 		exit;
 	}
 
